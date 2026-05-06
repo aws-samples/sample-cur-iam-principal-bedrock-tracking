@@ -1,13 +1,13 @@
 # CUR Athena Setup Guide
 
-Query AWS Cost and Usage Report (CUR / BCM Data Exports) data via Athena using partition projection — no ongoing crawlers, schedulers, or Lambda functions needed after initial setup.
+Query AWS Cost and Usage Report (CUR 2.0) data via Athena using partition projection.
 
 ## Configuration
 
 Set these variables before running any commands below:
 
 ```bash
-export CUR_BUCKET="cur-abhshia-llmprod-950315822044-us-east-1-an"
+export CUR_BUCKET="<your-cur-bucket>"
 export CUR_REGION="us-east-1"
 export CUR_DATA_PREFIX="curdata/curexport/data/"
 ```
@@ -252,91 +252,6 @@ ORDER BY row_count DESC
 
 ---
 
-## Why Not Use the CFN Template?
+## Note for existing users
 
-`cur-athena-setup.yaml` sets up full automation (S3 event notifications, Lambda triggers, scheduled crawler). That's unnecessary here because:
-
-- The CUR 2.0 schema is standardized — no schema discovery needed
-- New partitions (`BILLING_PERIOD=YYYY-MM`) are handled automatically by partition projection
-- No crawler re-runs are needed after initial table creation
-
----
-
-## Appendix: Schema Discovery (only needed if AWS adds new columns)
-
-If AWS updates the CUR 2.0 schema in the future and you need to rediscover columns, there are two approaches.
-
-### Option A: pyarrow (no AWS resources needed)
-
-```bash
-pip install pyarrow boto3
-
-# Find a parquet file
-aws s3 ls s3://$CUR_BUCKET/${CUR_DATA_PREFIX}$(date +%Y-%m)/ --recursive | head -1
-
-# Download it
-aws s3 cp s3://$CUR_BUCKET/<path-to-file>.parquet /tmp/cur_sample.parquet
-
-# Print schema
-python3 -c "
-import pyarrow.parquet as pq
-schema = pq.read_schema('/tmp/cur_sample.parquet')
-for field in schema:
-    print(field.name, field.type)
-"
-```
-
-### Option B: Glue Crawler
-
-```bash
-# Create IAM role
-aws iam create-role \
-  --role-name CURGlueCrawlerRole \
-  --assume-role-policy-document '{
-    "Version": "2012-10-17",
-    "Statement": [{"Effect": "Allow", "Principal": {"Service": "glue.amazonaws.com"}, "Action": "sts:AssumeRole"}]
-  }'
-
-aws iam attach-role-policy \
-  --role-name CURGlueCrawlerRole \
-  --policy-arn arn:aws:iam::aws:policy/service-role/AWSGlueServiceRole
-
-aws iam put-role-policy \
-  --role-name CURGlueCrawlerRole \
-  --policy-name CURBucketAccess \
-  --policy-document '{
-    "Version": "2012-10-17",
-    "Statement": [{"Effect": "Allow", "Action": ["s3:GetObject", "s3:ListBucket"],
-    "Resource": ["arn:aws:s3:::$CUR_BUCKET", "arn:aws:s3:::$CUR_BUCKET/*"]}]
-  }'
-
-# Create and run crawler
-aws glue create-crawler \
-  --region $CUR_REGION \
-  --name CURDataCrawler \
-  --role CURGlueCrawlerRole \
-  --database-name cur_database \
-  --targets '{"S3Targets": [{"Path": "s3://$CUR_BUCKET/curdata/curexport/data/"}]}'
-
-aws glue start-crawler --region $CUR_REGION --name CURDataCrawler
-
-# Poll until READY / SUCCEEDED
-aws glue get-crawler --region $CUR_REGION --name CURDataCrawler \
-  --query 'Crawler.{State:State,LastStatus:LastCrawl.Status}'
-
-# Get schema (table will be named "data")
-aws glue get-table \
-  --region $CUR_REGION \
-  --database-name cur_database \
-  --name data \
-  --query 'Table.StorageDescriptor.Columns[*].{Name:Name,Type:Type}'
-
-# Cleanup after use
-aws glue delete-crawler --region $CUR_REGION --name CURDataCrawler
-aws glue delete-table --region $CUR_REGION --database-name cur_database --name data
-aws iam detach-role-policy --role-name CURGlueCrawlerRole --policy-arn arn:aws:iam::aws:policy/service-role/AWSGlueServiceRole
-aws iam delete-role-policy --role-name CURGlueCrawlerRole --policy-name CURBucketAccess
-aws iam delete-role --role-name CURGlueCrawlerRole
-```
-
-> The crawler names the table `data` (after the S3 folder). Delete it after extracting the schema — use the `curexport` table for all queries.
+If you previously set this up with a Glue crawler, Lambda triggers, or scheduled automation, you can delete all of it. Partition projection makes every future billing period queryable automatically with no ongoing infrastructure.

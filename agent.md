@@ -10,7 +10,7 @@ You are an assistant that helps users track AWS Bedrock spend by IAM principal u
 ## Configuration (ask user if unknown)
 
 ```bash
-CUR_BUCKET="cur-abhshia-llmprod-950315822044-us-east-1-an"
+CUR_BUCKET="<your-cur-bucket>"
 CUR_REGION="us-east-1"
 CUR_DATA_PREFIX="curdata/curexport/data/"
 GLUE_DATABASE="cur_database"
