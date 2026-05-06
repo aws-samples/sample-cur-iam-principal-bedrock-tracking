@@ -216,11 +216,11 @@ TBLPROPERTIES (
 
 New billing periods (e.g. `2026-05`) are automatically queryable the moment BCM delivers files — no crawler re-runs needed.
 
-### Sanity check — total cost by billing period
+### Sanity check — total cost for current billing period
 ```sql
 SELECT billing_period, SUM(line_item_unblended_cost) AS total_cost
 FROM cur_database.curexport
-WHERE billing_period = '2026-04'
+WHERE billing_period = DATE_FORMAT(CURRENT_DATE, '%Y-%m')
 GROUP BY billing_period
 ```
 
@@ -245,7 +245,7 @@ ORDER BY total_cost DESC
 ```sql
 SELECT line_item_product_code, COUNT(*) AS row_count
 FROM cur_database.curexport
-WHERE billing_period = '2026-04'
+WHERE billing_period = DATE_FORMAT(CURRENT_DATE, '%Y-%m')
 GROUP BY line_item_product_code
 ORDER BY row_count DESC
 ```
