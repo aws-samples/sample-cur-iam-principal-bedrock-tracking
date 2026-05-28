@@ -85,8 +85,7 @@ aws glue get-table --region $CUR_REGION --database-name $GLUE_DATABASE --name $A
 > Go to **Billing and Cost Management console** → **Data Exports** → **Create export**. Select:
 > - Export type: **Standard data export** (CUR 2.0)
 > - Export name: `curexport`
-> - Check **Include resource IDs**
-> - **Check "Include caller identity (IAM principal)"** — this is critical
+> - **Check "Include caller identity (IAM principal) allocation data"** — this is critical
 > - Compression: **Parquet**
 > - File versioning: **Overwrite existing data export file**
 > - S3 bucket: `$CUR_BUCKET`, path prefix: `curdata/curexport`
@@ -127,10 +126,11 @@ Once prereqs pass, run the tracking query for the current billing period:
 SELECT
     line_item_iam_principal,
     line_item_usage_type,
+    SUM(line_item_usage_amount) AS total_tokens,
     SUM(line_item_unblended_cost) AS total_cost
 FROM cur_database.curexport
 WHERE billing_period = DATE_FORMAT(CURRENT_DATE, '%Y-%m')
-    AND line_item_product_code = 'AmazonBedrockService'
+    AND line_item_product_code IN ('AmazonBedrock', 'AmazonBedrockService')
     AND line_item_iam_principal IS NOT NULL
     AND line_item_iam_principal != ''
 GROUP BY line_item_iam_principal, line_item_usage_type
@@ -164,7 +164,7 @@ Present results to the user as a ranked table of IAM principals and their Bedroc
 
 | Symptom | Likely Cause | Fix |
 |---|---|---|
-| Query returns 0 rows for `AmazonBedrock` | Wrong product code | Use `AmazonBedrockService` |
+| Query returns 0 rows for Bedrock | Product code varies between accounts | Use `IN ('AmazonBedrock', 'AmazonBedrockService')` |
 | `line_item_iam_principal` all empty | IAM principal option not checked on export | Recreate export with option enabled |
 | "Entity Not Found" on Glue table | Database/table in wrong region | Pass `--region us-east-1` explicitly |
 | Athena "Run" button grayed out | No query results location | Set it in Athena Settings |
