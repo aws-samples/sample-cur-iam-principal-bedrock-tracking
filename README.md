@@ -17,7 +17,7 @@ This repo is driven by an AI coding agent. `agent.md` walks it through checking 
 3. Prompt:
    > Read agent.md and follow its workflow to set up CUR 2.0 tracking and run the Bedrock-by-principal query for the current month.
 
-Prefer doing it by hand? See [`setup.md`](./setup.md).
+Prefer doing it by hand? See [`manual_setup.md`](./manual_setup.md).
 
 ---
 
@@ -33,7 +33,7 @@ Prefer doing it by hand? See [`setup.md`](./setup.md).
 | File | Purpose |
 |---|---|
 | [`agent.md`](./agent.md) | Steering prompt for Claude Code / Kiro CLI |
-| [`setup.md`](./setup.md) | Manual step-by-step setup |
+| [`manual_setup.md`](./manual_setup.md) | Manual step-by-step setup |
 
 ---
 

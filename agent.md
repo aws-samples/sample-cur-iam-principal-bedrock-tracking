@@ -99,7 +99,7 @@ aws glue create-database --region $CUR_REGION \
 ```
 
 ### If Athena table is missing
-Run the `CREATE EXTERNAL TABLE cur_database.curexport` DDL from `setup.md` (Step 2). The DDL uses partition projection so no crawler is needed.
+Run the `CREATE EXTERNAL TABLE cur_database.curexport` DDL from `manual_setup.md` (Step 2). The DDL uses partition projection so no crawler is needed.
 
 Run via CLI:
 ```bash
@@ -107,7 +107,7 @@ aws athena start-query-execution \
   --region $CUR_REGION \
   --query-execution-context Database=$GLUE_DATABASE \
   --result-configuration OutputLocation=s3://$CUR_BUCKET/athena-results/ \
-  --query-string "<DDL from setup.md Step 2>"
+  --query-string "<DDL from manual_setup.md Step 2>"
 ```
 
 Poll for SUCCEEDED:
@@ -174,4 +174,4 @@ Present results to the user as a ranked table of IAM principals and their Bedroc
 
 ## Reference
 
-Full setup instructions: [`setup.md`](./setup.md)
+Full setup instructions: [`manual_setup.md`](./manual_setup.md)

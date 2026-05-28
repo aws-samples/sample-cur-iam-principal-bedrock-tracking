@@ -23,7 +23,7 @@ Before setting up Athena, you need a BCM Data Export configured with IAM princip
 3. Enter an **export name** (e.g. `curexport`)
 4. Under **Data table configurations**:
    - Check **Include resource IDs**
-   - Check **Include caller identity (IAM principal)** ← required for `line_item_iam_principal` column
+   - Check **Include caller identity (IAM principal) allocation data** ← required for `line_item_iam_principal` column
    - Set **Time granularity** to `Hourly` or `Daily`
 5. **Compression type**: select **Parquet**
 6. **File versioning**: select **Overwrite existing data export file** (saves S3 cost)
@@ -37,7 +37,7 @@ BCM will deliver the first export within 24 hours. Files land at:
 s3://$CUR_BUCKET/curdata/curexport/data/BILLING_PERIOD=YYYY-MM/
 ```
 
-> If "Include caller identity (IAM principal)" is not checked, the `line_item_iam_principal` column will be empty for all rows and Bedrock-by-principal queries will return no results.
+> If "Include caller identity (IAM principal) allocation data" is not checked, the `line_item_iam_principal` column will be empty for all rows and Bedrock-by-principal queries will return no results.
 
 ---
 
@@ -229,17 +229,18 @@ GROUP BY billing_period
 SELECT
     line_item_iam_principal,
     line_item_usage_type,
+    SUM(line_item_usage_amount) AS total_tokens,
     SUM(line_item_unblended_cost) AS total_cost
 FROM cur_database.curexport
-WHERE billing_period = DATE_FORMAT(CURRENT_DATE, '%Y-%m')  
-    AND line_item_product_code = 'AmazonBedrockService'
+WHERE billing_period = DATE_FORMAT(CURRENT_DATE, '%Y-%m')
+    AND line_item_product_code IN ('AmazonBedrock', 'AmazonBedrockService')
     AND line_item_iam_principal IS NOT NULL
     AND line_item_iam_principal != ''
 GROUP BY line_item_iam_principal, line_item_usage_type
 ORDER BY total_cost DESC
 ```
 
-> Note: The Bedrock product code in BCM Data Exports is `AmazonBedrockService`, not `AmazonBedrock`.
+> Note: The Bedrock product code varies between accounts — sometimes it's `AmazonBedrock`, other times `AmazonBedrockService`. Using `IN (...)` covers both.
 
 ### All product codes (useful for exploring what's in the data)
 ```sql
