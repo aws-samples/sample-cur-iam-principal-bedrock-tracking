@@ -1,6 +1,6 @@
-# cur-iam-principal-bedrock-tracking
+# Analyzing Granular Cost Attribution for Amazon Bedrock via Athena
 
-Track AWS Bedrock spend **per IAM principal** using AWS Cost and Usage Reports (CUR 2.0) and Athena.
+Demonstrates how to query AWS Cost and Usage Reports (CUR 2.0) with Amazon Athena to attribute Amazon Bedrock costs to individual IAM principals.
 
 Answers questions like:
 - Which IAM user/role is driving our Bedrock bill?
@@ -40,3 +40,17 @@ Prefer doing it by hand? See [`manual_setup.md`](./manual_setup.md).
 ## Note for existing users
 
 If you previously set up CUR tracking with a Glue crawler, Lambda triggers, or an EventBridge schedule — **you don't need any of that**. This approach uses Athena partition projection, so new billing periods are queryable the moment BCM delivers files, with zero ongoing infrastructure.
+
+---
+
+## Important
+
+This is sample code for educational purposes only. You should work with your security and legal teams to meet your organizational security, regulatory, and compliance requirements before deployment.
+
+## Security
+
+See [CONTRIBUTING](CONTRIBUTING.md#security-issue-notifications) for more information.
+
+## License
+
+This library is licensed under the MIT-0 License. See the LICENSE file.
