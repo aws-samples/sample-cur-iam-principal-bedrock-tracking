@@ -1,0 +1,27 @@
+The sample code; software libraries; command line tools; proofs of concept; templates; or other
+related technology (including any of the foregoing that are provided by our personnel) is provided
+to you as AWS Content under the AWS Customer Agreement, or the relevant written agreement between
+you and AWS (whichever applies). You should not use this AWS Content in your production accounts,
+or on production or other critical data. You are responsible for testing, securing, and optimizing
+the AWS Content, such as sample code, as appropriate for production grade use based on your
+specific quality control practices and standards.
+
+AWS responsibilities (security of the cloud): AWS secures the underlying infrastructure for
+Amazon S3, Amazon Athena, AWS Glue, and AWS Billing and Cost Management (BCM) services used
+in this sample.
+
+Customer responsibilities (security in the cloud): You are responsible for:
+- Enabling Amazon S3 default encryption (SSE-S3 or SSE-KMS) on the CUR bucket
+- Enabling S3 Block Public Access on the CUR bucket
+- Configuring S3 bucket policies to restrict access to authorized principals only
+- Enforcing TLS-only access via bucket policy
+- Using IAM policies with least privilege for AWS Glue and Amazon Athena operations
+- Encrypting Amazon Athena query results (configure in workgroup settings)
+- Enabling AWS CloudTrail logging for access auditing
+- Reviewing and applying the security configuration guidance in manual_setup.md
+
+For more information, see the AWS Shared Responsibility Model:
+https://aws.amazon.com/compliance/shared-responsibility-model/
+
+Deploying AWS Content may incur AWS charges for creating or using AWS chargeable resources,
+such as running Amazon Athena queries or storing data in Amazon S3.

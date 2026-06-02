@@ -1,6 +1,10 @@
-# CUR Athena Setup Guide
+# CUR Amazon Athena Setup Guide
 
-Query AWS Cost and Usage Report (CUR 2.0) data via Athena using partition projection.
+Query AWS Cost and Usage Report (CUR 2.0) data via Amazon Athena using partition projection.
+
+## Important
+
+This is sample code for educational purposes only. Work with your security and legal teams to meet your organizational security, regulatory, and compliance requirements before deployment. See [LICENSE](LICENSE) for licensing information.
 
 ## Configuration
 
@@ -12,11 +16,131 @@ export CUR_REGION="us-east-1"
 export CUR_DATA_PREFIX="curdata/curexport/data/"
 ```
 
+Validate your configuration before proceeding:
+
+```bash
+if [[ ! "$CUR_BUCKET" =~ ^[a-z0-9][a-z0-9.-]*[a-z0-9]$ ]]; then
+  echo "Error: Invalid bucket name format"
+  exit 1
+fi
+if [[ ! "$CUR_REGION" =~ ^[a-z]{2}-[a-z]+-[0-9]+$ ]]; then
+  echo "Error: Invalid AWS region format"
+  exit 1
+fi
+```
+
+---
+
+## Security Considerations
+
+This sample handles sensitive billing data, including IAM principal identifiers and account information. Review the following before proceeding.
+
+**AWS responsibilities (security of the cloud):** AWS secures the underlying infrastructure for Amazon S3, Amazon Athena, AWS Glue, and BCM services.
+
+**Customer responsibilities (security in the cloud):**
+- Enable Amazon S3 bucket encryption at rest for the CUR bucket
+- Enable S3 Block Public Access
+- Configure bucket policies to restrict access to authorized principals only
+- Enforce TLS-only access via bucket policy
+- Use IAM policies with least privilege for AWS Glue and Amazon Athena operations
+- Enable encryption for Amazon Athena query results (configure in workgroup settings)
+- Review AWS CloudTrail logs for access auditing
+
+For more information, see the [AWS Shared Responsibility Model](https://aws.amazon.com/compliance/shared-responsibility-model/).
+
+### S3 bucket security configuration
+
+Run the following before Step 1 to secure the CUR bucket:
+
+**Enable S3 Block Public Access:**
+```bash
+aws s3api put-public-access-block \
+  --bucket $CUR_BUCKET \
+  --public-access-block-configuration \
+    BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true \
+  --region $CUR_REGION
+```
+
+**Enable default encryption:**
+```bash
+aws s3api put-bucket-encryption \
+  --bucket $CUR_BUCKET \
+  --server-side-encryption-configuration \
+    '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"},"BucketKeyEnabled":true}]}' \
+  --region $CUR_REGION
+```
+
+**Enforce TLS-only access (deny non-HTTPS requests):**
+```bash
+aws s3api put-bucket-policy --bucket $CUR_BUCKET --region $CUR_REGION --policy '{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Sid": "DenyInsecureTransport",
+    "Effect": "Deny",
+    "Principal": "*",
+    "Action": "s3:*",
+    "Resource": [
+      "arn:aws:s3:::'"$CUR_BUCKET"'/*",
+      "arn:aws:s3:::'"$CUR_BUCKET"'"
+    ],
+    "Condition": {"Bool": {"aws:SecureTransport": "false"}}
+  }]
+}'
+```
+
+### Amazon Athena query result encryption
+
+Configure your Amazon Athena workgroup to encrypt query results:
+
+```bash
+aws athena update-work-group \
+  --work-group primary \
+  --configuration-updates \
+    ResultConfigurationUpdates='{EncryptionConfiguration={EncryptionOption=SSE_S3}}' \
+  --region $CUR_REGION
+```
+
+For stronger security, use SSE-KMS with a customer-managed key:
+```bash
+aws athena update-work-group \
+  --work-group primary \
+  --configuration-updates \
+    ResultConfigurationUpdates='{EncryptionConfiguration={EncryptionOption=SSE_KMS,KmsKey=arn:aws:kms:REGION:ACCOUNT:key/KEY-ID}}' \
+  --region $CUR_REGION
+```
+
+### AWS Glue Data Catalog encryption
+
+```bash
+aws glue put-data-catalog-encryption-settings --region $CUR_REGION \
+  --data-catalog-encryption-settings \
+    '{"EncryptionAtRest":{"CatalogEncryptionMode":"SSE-KMS-WITH-SERVICE-ROLE"}}'
+```
+
+---
+
+## Overview
+
+1. Create AWS Glue database
+2. Create Amazon Athena table with partition projection
+3. Query — new billing periods are automatically queryable forever
+
+**All resources must be in `$CUR_REGION`** (same region as the Amazon S3 bucket).
+
+---
+
+## Prerequisites
+
+- AWS CLI configured with permissions per the [Required IAM Permissions](README.md#required-iam-permissions) section
+- BCM Data Export created per Step 0 below, with IAM principal enabled
+- CUR data delivered to Amazon S3: `s3://$CUR_BUCKET/$CUR_DATA_PREFIX`
+- Folder structure follows Hive-style partitioning: `data/BILLING_PERIOD=YYYY-MM/`
+
 ---
 
 ## Step 0: Create the BCM Data Export (CUR 2.0)
 
-Before setting up Athena, you need a BCM Data Export configured with IAM principal tracking enabled. Do this once in the AWS console.
+Before setting up Amazon Athena, you need a BCM Data Export configured with IAM principal tracking enabled. Do this once in the AWS console.
 
 1. Go to **Billing and Cost Management console** → **Data Exports** → **Create export**
 2. Select export type: **Standard data export** (this is CUR 2.0)
@@ -26,7 +150,7 @@ Before setting up Athena, you need a BCM Data Export configured with IAM princip
    - Check **Include caller identity (IAM principal) allocation data** ← required for `line_item_iam_principal` column
    - Set **Time granularity** to `Hourly` or `Daily`
 5. **Compression type**: select **Parquet**
-6. **File versioning**: select **Overwrite existing data export file** (saves S3 cost)
+6. **File versioning**: select **Overwrite existing data export file** (saves Amazon S3 cost)
 7. Under **S3 storage settings**:
    - Set bucket to `$CUR_BUCKET`
    - Set path prefix to `curdata/curexport`
@@ -37,30 +161,11 @@ BCM will deliver the first export within 24 hours. Files land at:
 s3://$CUR_BUCKET/curdata/curexport/data/BILLING_PERIOD=YYYY-MM/
 ```
 
-> If "Include caller identity (IAM principal) allocation data" is not checked, the `line_item_iam_principal` column will be empty for all rows and Bedrock-by-principal queries will return no results.
+> If "Include caller identity (IAM principal) allocation data" is not checked, the `line_item_iam_principal` column will be empty for all rows and Amazon Bedrock-by-principal queries will return no results.
 
 ---
 
-## Overview
-
-1. Create Glue database
-2. Create Athena table with partition projection
-3. Query — new billing periods are automatically queryable forever
-
-**All resources must be in `$CUR_REGION`** (same region as the S3 bucket).
-
----
-
-## Prerequisites
-
-- AWS CLI configured with sufficient permissions (Glue, S3, Athena)
-- BCM Data Export created per Step 0 above, with IAM principal enabled
-- CUR data delivered to S3: `s3://$CUR_BUCKET/$CUR_DATA_PREFIX`
-- Folder structure follows Hive-style partitioning: `data/BILLING_PERIOD=YYYY-MM/`
-
----
-
-## Step 1: Create Glue Database
+## Step 1: Create AWS Glue Database
 
 ```bash
 aws glue create-database \
@@ -70,7 +175,7 @@ aws glue create-database \
 
 ---
 
-## Step 2: Create Athena Table with Partition Projection
+## Step 2: Create Amazon Athena Table with Partition Projection
 
 The CUR 2.0 schema is standardized by AWS — the DDL below works for any Standard Data Export.
 
@@ -212,7 +317,7 @@ TBLPROPERTIES (
 
 ---
 
-## Step 3: Query in Athena
+## Step 3: Query in Amazon Athena
 
 New billing periods (e.g. `2026-05`) are automatically queryable the moment BCM delivers files — no crawler re-runs needed.
 
@@ -224,7 +329,7 @@ WHERE billing_period = DATE_FORMAT(CURRENT_DATE, '%Y-%m')
 GROUP BY billing_period
 ```
 
-### Bedrock cost by IAM principal
+### Amazon Bedrock cost by IAM principal
 ```sql
 SELECT
     line_item_iam_principal,
@@ -240,7 +345,7 @@ GROUP BY line_item_iam_principal, line_item_usage_type
 ORDER BY total_cost DESC
 ```
 
-> Note: The Bedrock product code varies between accounts — sometimes it's `AmazonBedrock`, other times `AmazonBedrockService`. Using `IN (...)` covers both.
+> Note: The Amazon Bedrock product code varies between accounts — sometimes it's `AmazonBedrock`, other times `AmazonBedrockService`. Using `IN (...)` covers both.
 
 ### All product codes (useful for exploring what's in the data)
 ```sql
@@ -255,4 +360,4 @@ ORDER BY row_count DESC
 
 ## Note for existing users
 
-If you previously set this up with a Glue crawler, Lambda triggers, or scheduled automation, you can delete all of it. Partition projection makes every future billing period queryable automatically with no ongoing infrastructure.
+If you previously set this up with an AWS Glue crawler, AWS Lambda triggers, or Amazon EventBridge scheduled automation, you can delete all of it. Partition projection makes every future billing period queryable automatically with no ongoing infrastructure.
