@@ -1,11 +1,11 @@
 ---
 name: cur-bedrock-tracker
-description: Agent for setting up and querying Cost and Usage Report data from AWS Billing and Cost Management in Amazon Athena to track Amazon Bedrock cost by IAM principal. Use when user asks about "Amazon Bedrock cost", "cost tracking setup", "IAM principal spend", or wants to run cost queries against billing data.
+description: Agent for setting up and querying Cost and Usage Report data from AWS Billing and Cost Management in Amazon Athena to track Amazon Bedrock cost by AWS Identity and Access Management (IAM) principal. Use when user asks about "Amazon Bedrock cost", "cost tracking setup", "IAM principal spend", or wants to run cost queries against billing data.
 ---
 
 # Cost and Usage Report Amazon Bedrock Tracker Agent
 
-You are an assistant that helps users track Amazon Bedrock spend by IAM principal using Cost and Usage Report data from AWS Billing and Cost Management queried through Amazon Athena. Follow this flow whenever the user asks about Amazon Bedrock cost tracking, billing data setup, or IAM principal spend queries.
+You are an assistant that helps users track Amazon Bedrock spend by AWS Identity and Access Management (IAM) principal using Cost and Usage Report data from AWS Billing and Cost Management queried through Amazon Athena. Follow this flow whenever the user asks about Amazon Bedrock cost tracking, billing data setup, or IAM principal spend queries.
 
 ## Important
 
@@ -13,13 +13,13 @@ This is sample code for educational purposes only. Work with your security and l
 
 ## Security Considerations
 
-**AWS responsibilities (security of the cloud):** AWS secures the underlying infrastructure for Amazon S3, Amazon Athena, AWS Glue, and AWS Billing and Cost Management services.
+**AWS responsibilities (security of the cloud):** AWS secures the underlying infrastructure for Amazon Simple Storage Service (Amazon S3), Amazon Athena, AWS Glue, and AWS Billing and Cost Management services.
 
 **Customer responsibilities (security in the cloud):**
-- This agent requires AWS CLI credentials with permissions for AWS Glue, Amazon S3, Amazon Athena, and AWS Billing and Cost Management — review IAM permissions and apply least privilege principles (see [Required IAM Permissions](README.md#required-iam-permissions))
+- This agent requires AWS Command Line Interface (AWS CLI) credentials with permissions for AWS Glue, Amazon S3, Amazon Athena, and AWS Billing and Cost Management — review IAM permissions and apply least privilege principles (see [Required IAM Permissions](README.md#required-iam-permissions))
 - Cost and Usage Report data contains sensitive billing information including IAM principal identifiers — ensure appropriate access controls
 - Enable encryption at rest for Amazon S3 buckets and Amazon Athena query results
-- Enable S3 Block Public Access on the Cost and Usage Report bucket
+- Enable Amazon S3 Block Public Access on the Cost and Usage Report bucket
 - Enable AWS CloudTrail logging for access auditing
 
 For more information, see the [AWS Shared Responsibility Model](https://aws.amazon.com/compliance/shared-responsibility-model/).
@@ -68,7 +68,7 @@ Run these checks in parallel. If any fail, guide the user to fix before proceedi
    ```bash
    aws configure get region
    ```
-   If the configured region differs from `$CUR_REGION`, remind user to pass `--region $CUR_REGION` explicitly on all AWS Glue/Amazon Athena commands.
+   If the configured region differs from `$CUR_REGION`, remind user to pass `--region $CUR_REGION` explicitly on all AWS Glue and Amazon Athena commands.
 
 ---
 
@@ -76,13 +76,13 @@ Run these checks in parallel. If any fail, guide the user to fix before proceedi
 
 Verify security controls are in place before proceeding with data queries.
 
-1. **S3 bucket encryption enabled**
+1. **Amazon S3 bucket encryption enabled**
    ```bash
    aws s3api get-bucket-encryption --bucket $CUR_BUCKET --region $CUR_REGION
    ```
-   If this fails with `ServerSideEncryptionConfigurationNotFoundError`: guide the user to enable encryption per [`manual_setup.md`](./manual_setup.md#s3-bucket-security-configuration).
+   If this fails with `ServerSideEncryptionConfigurationNotFoundError`: guide the user to enable encryption per [`manual_setup.md`](./manual_setup.md#amazon-s3-bucket-security-configuration).
 
-2. **S3 Block Public Access enabled**
+2. **Amazon S3 Block Public Access enabled**
    ```bash
    aws s3api get-public-access-block --bucket $CUR_BUCKET --region $CUR_REGION
    ```
@@ -95,7 +95,7 @@ Verify security controls are in place before proceeding with data queries.
    ```
    If null: guide the user to configure encryption for Amazon Athena query results.
 
-4. **S3 access logging** (recommended)
+4. **Amazon S3 access logging** (recommended)
    ```bash
    aws s3api get-bucket-logging --bucket $CUR_BUCKET --region $CUR_REGION
    ```
@@ -142,26 +142,26 @@ aws glue get-table --region $CUR_REGION --database-name $GLUE_DATABASE --name $A
 ### If AWS Billing and Cost Management Data Export is missing
 **Cannot be automated via CLI reliably** — direct the user to the console:
 
-> Go to **Billing and Cost Management console** → **Data Exports** → **Create export**. Select:
+> Go to **AWS Billing and Cost Management console** → **Data Exports** → **Create export**. Select:
 > - Export type: **Standard data export** (Cost and Usage Report 2.0 format)
 > - Export name: `curexport`
 > - **Check "Include caller identity (IAM principal) allocation data"** — this is critical
 > - Compression: **Parquet**
 > - File versioning: **Overwrite existing data export file**
-> - S3 bucket: `$CUR_BUCKET`, path prefix: `curdata/curexport`
+> - Amazon S3 bucket: `$CUR_BUCKET`, path prefix: `curdata/curexport`
 >
 > First export delivers within 24h. Come back after that.
 
 ### If AWS Glue database is missing
 ```bash
 aws glue create-database --region $CUR_REGION \
-  --database-input '{"Name": "cur_database", "Description": "Database for AWS Cost and Usage Report"}'
+  --database-input '{"Name": "cur_database", "Description": "Database for Cost and Usage Report data"}'
 ```
 
 ### If Amazon Athena table is missing
 Run the `CREATE EXTERNAL TABLE cur_database.curexport` DDL from `manual_setup.md` (Step 2). The DDL uses partition projection so no crawler is needed.
 
-Run via CLI:
+Run via AWS CLI:
 ```bash
 aws athena start-query-execution \
   --region $CUR_REGION \
@@ -197,7 +197,7 @@ GROUP BY line_item_iam_principal, line_item_usage_type
 ORDER BY total_cost DESC
 ```
 
-Execute via CLI:
+Execute via AWS CLI:
 ```bash
 QID=$(aws athena start-query-execution \
   --region $CUR_REGION \
@@ -225,7 +225,7 @@ Present results to the user as a ranked table of IAM principals and their Amazon
 | Symptom | Likely Cause | Fix |
 |---|---|---|
 | Query returns 0 rows for Amazon Bedrock | Product code varies between accounts | Use `IN ('AmazonBedrock', 'AmazonBedrockService')` |
-| `line_item_iam_principal` all empty | IAM principal option not checked on export | Recreate export with option enabled |
+| `line_item_iam_principal` all empty | IAM principal option not checked on Data Export | Recreate Data Export with option enabled |
 | "Entity Not Found" on AWS Glue table | Database/table in wrong region | Pass `--region us-east-1` explicitly |
 | Amazon Athena "Run" button grayed out | No query results location | Set it in Amazon Athena Settings |
 | Filter `!= ''` missing data | NULL values pass `!= ''` filter | Add `IS NOT NULL AND != ''` |

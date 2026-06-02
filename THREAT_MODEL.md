@@ -9,9 +9,9 @@ Security analysis for the Cost and Usage Report Amazon Bedrock tracking sample.
 │                          AWS Account (Trust Boundary)                        │
 │                                                                             │
 │  ┌──────────────┐      ┌──────────────┐      ┌──────────────────────────┐  │
-│  │ AWS Billing  │      │  Amazon S3   │      │       AWS Glue           │  │
-│  │ & Cost Mgmt  │─────▶│ (Billing Data)│◀────▶│  (Data Catalog metadata) │  │
-│  │ (Data Export)│      │              │      │                          │  │
+│  │ AWS Billing  │      │ Amazon Simple│      │       AWS Glue           │  │
+│  │ & Cost Mgmt  │─────▶│ Storage Svc  │◀────▶│  (Data Catalog metadata) │  │
+│  │ (Data Export)│      │ (Amazon S3)  │      │                          │  │
 │  └──────────────┘      └──────┬───────┘      └────────────┬─────────────┘  │
 │                               │                            │                │
 │                               ▼                            ▼                │
@@ -37,7 +37,7 @@ Security analysis for the Cost and Usage Report Amazon Bedrock tracking sample.
 
 **Trust boundaries:**
 - AWS account boundary (all resources reside within a single account)
-- IAM authentication boundary (all access requires valid AWS credentials)
+- AWS Identity and Access Management (IAM) authentication boundary (all access requires valid AWS credentials)
 - Network boundary (all API calls over HTTPS/TLS)
 
 ---
@@ -48,7 +48,7 @@ Security analysis for the Cost and Usage Report Amazon Bedrock tracking sample.
 |-------|-------------|-------------|
 | Cost and Usage Report data | HIGH | Contains billing amounts, account IDs, IAM principal ARNs, usage patterns |
 | IAM principal identifiers | HIGH | Reveals who is using which services and how much they spend |
-| AWS Glue Data Catalog metadata | MEDIUM | Table schemas and S3 locations |
+| AWS Glue Data Catalog metadata | MEDIUM | Table schemas and Amazon Simple Storage Service (Amazon S3) locations |
 | Amazon Athena query results | HIGH | Aggregated cost data by principal |
 | Amazon Athena query history | MEDIUM | Reveals what queries analysts run |
 
@@ -64,7 +64,7 @@ Security analysis for the Cost and Usage Report Amazon Bedrock tracking sample.
 | **Threat** | An unauthorized user or overly permissive IAM role gains read access to the Amazon S3 bucket containing Cost and Usage Report data |
 | **Impact** | Exposure of billing amounts, IAM principal ARNs, account structure, and usage patterns |
 | **Likelihood** | Medium — common misconfiguration if bucket policies are not scoped |
-| **Mitigation** | (1) Enable S3 Block Public Access. (2) Apply least-privilege bucket policies restricting access to specific IAM principals. (3) Enable AWS CloudTrail logging for Amazon S3 data events. (4) Use IAM policy conditions to restrict access by source IP or VPC endpoint |
+| **Mitigation** | (1) Enable Amazon S3 Block Public Access. (2) Apply least-privilege bucket policies restricting access to specific IAM principals. (3) Enable AWS CloudTrail logging for Amazon S3 data events. (4) Use IAM policy conditions to restrict access by source IP or VPC endpoint |
 | **Residual risk** | Low after mitigations applied |
 
 ### T2: IAM principal information exposure via query results
@@ -75,7 +75,7 @@ Security analysis for the Cost and Usage Report Amazon Bedrock tracking sample.
 | **Threat** | Amazon Athena query results stored in Amazon S3 expose IAM principal ARNs and cost data to users who should not have access |
 | **Impact** | Unauthorized visibility into who is using Amazon Bedrock and at what cost |
 | **Likelihood** | Medium — query results are written to a shared bucket prefix |
-| **Mitigation** | (1) Encrypt Amazon Athena query results (SSE-S3 or SSE-KMS). (2) Use separate Amazon S3 prefixes or buckets for query results with restrictive policies. (3) Configure Amazon Athena workgroup-level access controls. (4) Set query result retention/lifecycle policies |
+| **Mitigation** | (1) Encrypt Amazon Athena query results (SSE-S3 or SSE-KMS via AWS Key Management Service). (2) Use separate Amazon S3 prefixes or buckets for query results with restrictive policies. (3) Configure Amazon Athena workgroup-level access controls. (4) Set query result retention/lifecycle policies |
 | **Residual risk** | Low after mitigations applied |
 
 ### T3: Cost data tampering
@@ -122,15 +122,16 @@ Security analysis for the Cost and Usage Report Amazon Bedrock tracking sample.
 | Encryption at rest (AWS Glue catalog) | AWS Glue Data Catalog encryption settings | Documented in manual_setup.md |
 | Encryption in transit | All AWS API calls use TLS; bucket policy denies non-HTTPS | Documented in manual_setup.md |
 | Access control | Least-privilege IAM policy | Documented in README.md |
-| Public access prevention | S3 Block Public Access | Documented in manual_setup.md |
-| Audit logging | AWS CloudTrail for API calls | Recommended in security section |
-| Data integrity | S3 versioning recommendation | Documented in threat T3 |
+| Public access prevention | Amazon S3 Block Public Access | Documented in manual_setup.md |
+| Audit logging | AWS CloudTrail for API calls and data events | Documented in manual_setup.md |
+| Data integrity | Amazon S3 versioning recommendation | Documented in threat T3 |
+| Key management | AWS Key Management Service (AWS KMS) strategy | Documented in manual_setup.md |
 
 ---
 
 ## Assumptions
 
 1. All resources are deployed within a single AWS account
-2. Users authenticate via IAM (IAM users, roles, or SSO)
+2. Users authenticate via IAM (IAM users, roles, or AWS IAM Identity Center)
 3. The Amazon S3 bucket is not shared with external accounts
 4. This is sample code for educational purposes — production deployments require additional controls based on organizational requirements

@@ -4,7 +4,7 @@
 
 | Scanner | Target | Result | Date |
 |---------|--------|--------|------|
-| AWS Slingshot | All repository files | See findings below | 2026-06-02 |
+| AWS Slingshot | All repository files | All findings remediated (4 scans) | 2026-06-02 |
 | Manual review | Bash snippets (embedded in .md) | No standalone scripts; inline commands reviewed | 2026-06-02 |
 | Manual review | SQL statements (embedded in .md) | Read-only queries; no DDL injection vectors | 2026-06-02 |
 

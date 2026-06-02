@@ -33,26 +33,26 @@ fi
 
 ## Security Considerations
 
-This sample handles sensitive billing data, including IAM principal identifiers and account information. Review the following before proceeding.
+This sample handles sensitive billing data, including AWS Identity and Access Management (IAM) principal identifiers and account information. Review the following before proceeding.
 
-**AWS responsibilities (security of the cloud):** AWS secures the underlying infrastructure for Amazon S3, Amazon Athena, AWS Glue, and AWS Billing and Cost Management.
+**AWS responsibilities (security of the cloud):** AWS secures the underlying infrastructure for Amazon Simple Storage Service (Amazon S3), Amazon Athena, AWS Glue, and AWS Billing and Cost Management.
 
 **Customer responsibilities (security in the cloud):**
 - Enable Amazon S3 bucket encryption at rest for the Cost and Usage Report bucket
-- Enable S3 Block Public Access
+- Enable Amazon S3 Block Public Access
 - Configure bucket policies to restrict access to authorized principals only
 - Enforce TLS-only access via bucket policy
 - Use IAM policies with least privilege for AWS Glue and Amazon Athena operations
 - Enable encryption for Amazon Athena query results (configure in workgroup settings)
-- Review AWS CloudTrail logs for access auditing
+- Enable AWS CloudTrail logging for access auditing
 
 For more information, see the [AWS Shared Responsibility Model](https://aws.amazon.com/compliance/shared-responsibility-model/).
 
-### S3 bucket security configuration
+### Amazon S3 bucket security configuration
 
 Run the following before Step 1 to secure the Cost and Usage Report bucket:
 
-**Enable S3 Block Public Access:**
+**Enable Amazon S3 Block Public Access:**
 ```bash
 aws s3api put-public-access-block \
   --bucket $CUR_BUCKET \
@@ -88,6 +88,17 @@ aws s3api put-bucket-policy --bucket $CUR_BUCKET --region $CUR_REGION --policy '
 }'
 ```
 
+**Enable Amazon S3 access logging:**
+```bash
+aws s3api put-bucket-logging --bucket $CUR_BUCKET --region $CUR_REGION \
+  --bucket-logging-status '{
+    "LoggingEnabled": {
+      "TargetBucket": "<your-logging-bucket>",
+      "TargetPrefix": "s3-access-logs/cur-bucket/"
+    }
+  }'
+```
+
 ### Amazon Athena query result encryption
 
 Configure your Amazon Athena workgroup to encrypt query results:
@@ -100,7 +111,7 @@ aws athena update-work-group \
   --region $CUR_REGION
 ```
 
-For stronger security, use SSE-KMS with a customer-managed key:
+For stronger security, use SSE-KMS with a customer-managed key from AWS Key Management Service (AWS KMS):
 ```bash
 aws athena update-work-group \
   --work-group primary \
@@ -117,6 +128,50 @@ aws glue put-data-catalog-encryption-settings --region $CUR_REGION \
     '{"EncryptionAtRest":{"CatalogEncryptionMode":"SSE-KMS-WITH-SERVICE-ROLE"}}'
 ```
 
+### AWS CloudTrail logging
+
+Enable AWS CloudTrail data event logging to audit access to billing data:
+
+```bash
+aws cloudtrail put-event-selectors --trail-name <your-trail-name> \
+  --event-selectors '[{
+    "ReadWriteType": "All",
+    "IncludeManagementEvents": true,
+    "DataResources": [{
+      "Type": "AWS::S3::Object",
+      "Values": ["arn:aws:s3:::'"$CUR_BUCKET"'/"]
+    }]
+  }]' \
+  --region $CUR_REGION
+```
+
+If you do not have an existing trail, create one first:
+```bash
+aws cloudtrail create-trail \
+  --name cur-audit-trail \
+  --s3-bucket-name <your-logging-bucket> \
+  --is-multi-region-trail \
+  --region $CUR_REGION
+
+aws cloudtrail start-logging --name cur-audit-trail --region $CUR_REGION
+```
+
+### Key management strategy
+
+When choosing an encryption approach for this sample:
+
+- **Use SSE-S3 (AES-256)** for basic encryption at rest with no additional key management overhead. Suitable when you do not have compliance requirements mandating customer-managed keys.
+- **Use SSE-KMS with a customer-managed key** when you need audit trails of key usage via AWS CloudTrail, fine-grained access control via key policies, or compliance requirements that mandate customer-managed keys.
+
+If using AWS KMS:
+- **Key rotation:** Enable automatic annual key rotation for customer-managed keys:
+  ```bash
+  aws kms enable-key-rotation --key-id <key-id> --region $CUR_REGION
+  ```
+- **Key access controls:** Restrict `kms:Decrypt` permissions to only the IAM roles that need to query the data. Include conditions such as `kms:ViaService` to limit key usage to specific AWS services.
+- **Key lifecycle:** Before deleting a key, disable it and observe a minimum 30-day waiting period. Use `aws kms schedule-key-deletion --pending-window-in-days 30` to allow recovery if needed.
+- **Reference:** See [AWS KMS best practices](https://docs.aws.amazon.com/kms/latest/developerguide/best-practices.html) for additional guidance.
+
 ---
 
 ## Overview
@@ -131,7 +186,7 @@ aws glue put-data-catalog-encryption-settings --region $CUR_REGION \
 
 ## Prerequisites
 
-- AWS CLI configured with permissions per the [Required IAM Permissions](README.md#required-iam-permissions) section
+- AWS Command Line Interface (AWS CLI) configured with permissions per the [Required IAM Permissions](README.md#required-iam-permissions) section
 - AWS Billing and Cost Management Data Export created per Step 0 below, with IAM principal enabled
 - Cost and Usage Report data delivered to Amazon S3: `s3://$CUR_BUCKET/$CUR_DATA_PREFIX`
 - Folder structure follows Hive-style partitioning: `data/BILLING_PERIOD=YYYY-MM/`
@@ -170,7 +225,7 @@ s3://$CUR_BUCKET/curdata/curexport/data/BILLING_PERIOD=YYYY-MM/
 ```bash
 aws glue create-database \
   --region $CUR_REGION \
-  --database-input '{"Name": "cur_database", "Description": "Database for AWS Cost and Usage Report"}'
+  --database-input '{"Name": "cur_database", "Description": "Database for Cost and Usage Report data"}'
 ```
 
 ---

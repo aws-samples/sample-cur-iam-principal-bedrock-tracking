@@ -1,6 +1,6 @@
 # Analyzing Granular Cost Attribution for Amazon Bedrock via Amazon Athena
 
-Demonstrates how to query Cost and Usage Report data exported from AWS Billing and Cost Management with Amazon Athena to attribute Amazon Bedrock costs to individual IAM principals.
+Demonstrates how to query Cost and Usage Report data exported from AWS Billing and Cost Management with Amazon Athena to attribute Amazon Bedrock costs to individual AWS Identity and Access Management (IAM) principals.
 
 Answers questions like:
 - Which IAM user/role is driving our Amazon Bedrock bill?
@@ -12,9 +12,9 @@ Answers questions like:
 
 ```
 ┌────────────────────┐       ┌──────────────────────┐       ┌─────────────────┐
-│  Data Export       │       │     Amazon S3         │       │  AWS Glue       │
-│  (Standard Export) │──────▶│  s3://CUR_BUCKET/     │◀─────▶│  Data Catalog   │
-│                    │       │  curdata/curexport/   │       │  (cur_database) │
+│  Data Export       │       │  Amazon Simple       │       │  AWS Glue       │
+│  (Standard Export) │──────▶│  Storage Service     │◀─────▶│  Data Catalog   │
+│                    │       │  (Amazon S3)         │       │  (cur_database) │
 └────────────────────┘       │  data/BILLING_PERIOD= │       └────────┬────────┘
                              └──────────────────────┘                │
                                         │                            │
@@ -52,7 +52,7 @@ Prefer doing it by hand? See [`manual_setup.md`](./manual_setup.md).
 
 ## Prerequisites
 
-- AWS CLI authenticated with permissions for AWS Glue, Amazon S3, and Amazon Athena (see [Required IAM Permissions](#required-iam-permissions) below)
+- AWS Command Line Interface (AWS CLI) authenticated with permissions for AWS Glue, Amazon S3, and Amazon Athena (see [Required IAM Permissions](#required-iam-permissions) below)
 - Cost and Usage Report data in `us-east-1`
 
 ---
@@ -118,18 +118,40 @@ Replace `ACCOUNT_ID` and `CUR_BUCKET` with your values. If you use a workgroup o
 
 ## Security
 
-This sample processes sensitive billing data including IAM principal identifiers and account information. Before deploying, ensure:
+This sample processes sensitive billing data including IAM principal identifiers and account information. Before deploying, implement the security controls below. For detailed commands, see the [Security Considerations](./manual_setup.md#security-considerations) section in `manual_setup.md`.
 
 **AWS responsibilities (security of the cloud):** AWS secures the underlying infrastructure for Amazon S3, Amazon Athena, AWS Glue, and AWS Billing and Cost Management.
 
 **Customer responsibilities (security in the cloud):**
-- Enable Amazon S3 default encryption (SSE-S3 or SSE-KMS) on the Cost and Usage Report bucket
-- Enable S3 Block Public Access on the Cost and Usage Report bucket
-- Configure S3 bucket policies to restrict access to authorized principals only
-- Enforce TLS-only access via a bucket policy denying `aws:SecureTransport = false`
-- Use IAM policies with least privilege for AWS Glue and Amazon Athena operations
-- Encrypt Amazon Athena query results (configure in workgroup settings)
-- Enable AWS CloudTrail logging for access auditing
+
+Enable Amazon S3 default encryption:
+```bash
+aws s3api put-bucket-encryption --bucket $CUR_BUCKET \
+  --server-side-encryption-configuration \
+  '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"},"BucketKeyEnabled":true}]}' \
+  --region $CUR_REGION
+```
+
+Enable Amazon S3 Block Public Access:
+```bash
+aws s3api put-public-access-block --bucket $CUR_BUCKET \
+  --public-access-block-configuration \
+  BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true \
+  --region $CUR_REGION
+```
+
+Enable AWS CloudTrail data event logging for the bucket:
+```bash
+aws cloudtrail put-event-selectors --trail-name <your-trail-name> \
+  --event-selectors '[{"ReadWriteType":"All","IncludeManagementEvents":true,"DataResources":[{"Type":"AWS::S3::Object","Values":["arn:aws:s3:::CUR_BUCKET/"]}]}]' \
+  --region $CUR_REGION
+```
+
+Additional controls documented in [`manual_setup.md`](./manual_setup.md#security-considerations):
+- Enforce TLS-only access via bucket policy
+- Encrypt Amazon Athena query results in workgroup settings
+- Enable AWS Glue Data Catalog encryption
+- Configure key management for AWS Key Management Service (AWS KMS) keys
 
 For more information, see the [AWS Shared Responsibility Model](https://aws.amazon.com/compliance/shared-responsibility-model/).
 
@@ -147,7 +169,7 @@ For more information, see the [AWS Shared Responsibility Model](https://aws.amaz
 
 ## Note for existing users
 
-If you previously set up Cost and Usage Report tracking with an AWS Glue crawler, AWS Lambda triggers, or an Amazon EventBridge schedule — **you don't need any of that**. This approach uses Athena partition projection, so new billing periods are queryable the moment AWS Billing and Cost Management delivers files, with zero ongoing infrastructure.
+If you previously set up Cost and Usage Report tracking with an AWS Glue crawler, AWS Lambda triggers, or an Amazon EventBridge schedule — **you don't need any of that**. This approach uses Amazon Athena partition projection, so new billing periods are queryable the moment AWS Billing and Cost Management delivers files, with zero ongoing infrastructure.
 
 ---
 
