@@ -13,11 +13,16 @@ This is sample code for educational purposes only. Work with your security and l
 
 ## Security Considerations
 
-- This agent requires AWS CLI credentials with permissions for AWS Glue, Amazon S3, Amazon Athena, and AWS Billing
-- Review IAM permissions and apply least privilege principles (see [Required IAM Permissions](README.md#required-iam-permissions))
+**AWS responsibilities (security of the cloud):** AWS secures the underlying infrastructure for Amazon S3, Amazon Athena, AWS Glue, and AWS Billing and Cost Management services.
+
+**Customer responsibilities (security in the cloud):**
+- This agent requires AWS CLI credentials with permissions for AWS Glue, Amazon S3, Amazon Athena, and AWS Billing and Cost Management — review IAM permissions and apply least privilege principles (see [Required IAM Permissions](README.md#required-iam-permissions))
 - Cost and Usage Report data contains sensitive billing information including IAM principal identifiers — ensure appropriate access controls
 - Enable encryption at rest for Amazon S3 buckets and Amazon Athena query results
-- For more information, see the [AWS Shared Responsibility Model](https://aws.amazon.com/compliance/shared-responsibility-model/)
+- Enable S3 Block Public Access on the Cost and Usage Report bucket
+- Enable AWS CloudTrail logging for access auditing
+
+For more information, see the [AWS Shared Responsibility Model](https://aws.amazon.com/compliance/shared-responsibility-model/).
 
 ## Configuration (ask user if unknown)
 
@@ -107,7 +112,7 @@ aws s3 ls s3://$CUR_BUCKET/$CUR_DATA_PREFIX --region $CUR_REGION
 
 **Expected**: Folders like `BILLING_PERIOD=YYYY-MM/` (Hive-style partitioning).
 
-**If empty or missing**: The BCM Data Export is not set up. Go to **Phase 3**.
+**If empty or missing**: The Data Export is not set up. Go to **Phase 3**.
 
 ### Check 2: Is IAM principal tracking enabled?
 Quick way — check a sample parquet file or query Amazon Athena (if table exists):
@@ -134,7 +139,7 @@ aws glue get-table --region $CUR_REGION --database-name $GLUE_DATABASE --name $A
 
 ## Phase 3: Set Up What's Missing
 
-### If BCM Data Export is missing
+### If AWS Billing and Cost Management Data Export is missing
 **Cannot be automated via CLI reliably** — direct the user to the console:
 
 > Go to **Billing and Cost Management console** → **Data Exports** → **Create export**. Select:

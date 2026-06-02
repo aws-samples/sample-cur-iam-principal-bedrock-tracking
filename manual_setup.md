@@ -35,7 +35,7 @@ fi
 
 This sample handles sensitive billing data, including IAM principal identifiers and account information. Review the following before proceeding.
 
-**AWS responsibilities (security of the cloud):** AWS secures the underlying infrastructure for Amazon S3, Amazon Athena, AWS Glue, and AWS Billing and Cost Management services.
+**AWS responsibilities (security of the cloud):** AWS secures the underlying infrastructure for Amazon S3, Amazon Athena, AWS Glue, and AWS Billing and Cost Management.
 
 **Customer responsibilities (security in the cloud):**
 - Enable Amazon S3 bucket encryption at rest for the Cost and Usage Report bucket
@@ -132,15 +132,15 @@ aws glue put-data-catalog-encryption-settings --region $CUR_REGION \
 ## Prerequisites
 
 - AWS CLI configured with permissions per the [Required IAM Permissions](README.md#required-iam-permissions) section
-- BCM Data Export created per Step 0 below, with IAM principal enabled
+- AWS Billing and Cost Management Data Export created per Step 0 below, with IAM principal enabled
 - Cost and Usage Report data delivered to Amazon S3: `s3://$CUR_BUCKET/$CUR_DATA_PREFIX`
 - Folder structure follows Hive-style partitioning: `data/BILLING_PERIOD=YYYY-MM/`
 
 ---
 
-## Step 0: Create the BCM Data Export
+## Step 0: Create the AWS Billing and Cost Management Data Export
 
-Before setting up Amazon Athena, you need a BCM Data Export from AWS Billing and Cost Management configured with IAM principal tracking enabled. Do this once in the AWS console.
+Before setting up Amazon Athena, you need an AWS Billing and Cost Management Data Export configured with IAM principal tracking enabled. Do this once in the AWS console.
 
 1. Go to **AWS Billing and Cost Management console** → **Data Exports** → **Create export**
 2. Select export type: **Standard data export** (Cost and Usage Report 2.0 format)
@@ -156,7 +156,7 @@ Before setting up Amazon Athena, you need a BCM Data Export from AWS Billing and
    - Set path prefix to `curdata/curexport`
 8. Click **Create**
 
-BCM will deliver the first export within 24 hours. Files land at:
+AWS Billing and Cost Management will deliver the first export within 24 hours. Files land at:
 ```
 s3://$CUR_BUCKET/curdata/curexport/data/BILLING_PERIOD=YYYY-MM/
 ```
@@ -319,7 +319,7 @@ TBLPROPERTIES (
 
 ## Step 3: Query in Amazon Athena
 
-New billing periods (e.g. `2026-05`) are automatically queryable the moment BCM delivers files — no crawler re-runs needed.
+New billing periods (e.g. `2026-05`) are automatically queryable the moment AWS Billing and Cost Management delivers files — no crawler re-runs needed.
 
 ### Sanity check — total cost for current billing period
 ```sql

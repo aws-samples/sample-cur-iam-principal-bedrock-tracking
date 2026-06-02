@@ -11,7 +11,7 @@ Security analysis for the Cost and Usage Report Amazon Bedrock tracking sample.
 │  ┌──────────────┐      ┌──────────────┐      ┌──────────────────────────┐  │
 │  │ AWS Billing  │      │  Amazon S3   │      │       AWS Glue           │  │
 │  │ & Cost Mgmt  │─────▶│ (Billing Data)│◀────▶│  (Data Catalog metadata) │  │
-│  │ (BCM Export) │      │              │      │                          │  │
+│  │ (Data Export)│      │              │      │                          │  │
 │  └──────────────┘      └──────┬───────┘      └────────────┬─────────────┘  │
 │                               │                            │                │
 │                               ▼                            ▼                │
@@ -86,7 +86,7 @@ Security analysis for the Cost and Usage Report Amazon Bedrock tracking sample.
 | **Threat** | A compromised IAM principal modifies or deletes Cost and Usage Report data in Amazon S3, causing inaccurate cost attribution |
 | **Impact** | Incorrect billing attribution, inability to audit spend, potential financial impact |
 | **Likelihood** | Low — requires write access to the bucket |
-| **Mitigation** | (1) Enable Amazon S3 versioning on the Cost and Usage Report bucket. (2) Apply bucket policies denying `s3:DeleteObject` and `s3:PutObject` to non-BCM principals on the data prefix. (3) Enable AWS CloudTrail logging. (4) Use the BCM "Overwrite" file versioning to detect unexpected changes |
+| **Mitigation** | (1) Enable Amazon S3 versioning on the Cost and Usage Report bucket. (2) Apply bucket policies denying `s3:DeleteObject` and `s3:PutObject` to non-service principals on the data prefix. (3) Enable AWS CloudTrail logging. (4) Use the "Overwrite existing data export file" versioning option to detect unexpected changes |
 | **Residual risk** | Low after mitigations applied |
 
 ### T4: Overly permissive IAM roles for AWS Glue and Amazon Athena

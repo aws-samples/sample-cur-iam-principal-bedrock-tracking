@@ -7,7 +7,7 @@ the AWS Content, such as sample code, as appropriate for production grade use ba
 specific quality control practices and standards.
 
 AWS responsibilities (security of the cloud): AWS secures the underlying infrastructure for
-Amazon S3, Amazon Athena, AWS Glue, and AWS Billing and Cost Management (BCM) services used
+Amazon S3, Amazon Athena, AWS Glue, and AWS Billing and Cost Management services used
 in this sample.
 
 Customer responsibilities (security in the cloud): You are responsible for:

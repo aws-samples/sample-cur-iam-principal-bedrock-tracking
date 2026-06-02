@@ -12,7 +12,7 @@ Answers questions like:
 
 ```
 ┌────────────────────┐       ┌──────────────────────┐       ┌─────────────────┐
-│  BCM Data Export   │       │     Amazon S3         │       │  AWS Glue       │
+│  Data Export       │       │     Amazon S3         │       │  AWS Glue       │
 │  (Standard Export) │──────▶│  s3://CUR_BUCKET/     │◀─────▶│  Data Catalog   │
 │                    │       │  curdata/curexport/   │       │  (cur_database) │
 └────────────────────┘       │  data/BILLING_PERIOD= │       └────────┬────────┘
@@ -33,7 +33,7 @@ Answers questions like:
                              └──────────────────────┘
 ```
 
-**Data flow:** The BCM Data Export from AWS Billing and Cost Management delivers Cost and Usage Report data as Parquet files (with IAM principal tracking enabled) to Amazon S3 in Hive-style partitions. An AWS Glue table with partition projection makes each billing period queryable in Amazon Athena automatically — no crawlers or scheduled jobs needed.
+**Data flow:** The Data Export from AWS Billing and Cost Management delivers Cost and Usage Report data as Parquet files (with IAM principal tracking enabled) to Amazon S3 in Hive-style partitions. An AWS Glue table with partition projection makes each billing period queryable in Amazon Athena automatically — no crawlers or scheduled jobs needed.
 
 ---
 
@@ -88,7 +88,7 @@ The following least-privilege IAM policy grants the permissions needed to run th
         "athena:GetQueryExecution",
         "athena:GetQueryResults"
       ],
-      "Resource": "arn:aws:athena:us-east-1:ACCOUNT_ID:workgroup/*"
+      "Resource": "arn:aws:athena:us-east-1:ACCOUNT_ID:workgroup/primary"
     },
     {
       "Sid": "S3ReadBillingData",
@@ -112,7 +112,7 @@ The following least-privilege IAM policy grants the permissions needed to run th
 }
 ```
 
-Replace `ACCOUNT_ID` and `CUR_BUCKET` with your values. Scope the Athena workgroup resource further if you use a named workgroup.
+Replace `ACCOUNT_ID` and `CUR_BUCKET` with your values. If you use a workgroup other than `primary`, update the Amazon Athena resource ARN accordingly.
 
 ---
 
@@ -120,7 +120,7 @@ Replace `ACCOUNT_ID` and `CUR_BUCKET` with your values. Scope the Athena workgro
 
 This sample processes sensitive billing data including IAM principal identifiers and account information. Before deploying, ensure:
 
-**AWS responsibilities (security of the cloud):** AWS secures the underlying infrastructure for Amazon S3, Amazon Athena, AWS Glue, and AWS Billing and Cost Management (BCM) services.
+**AWS responsibilities (security of the cloud):** AWS secures the underlying infrastructure for Amazon S3, Amazon Athena, AWS Glue, and AWS Billing and Cost Management.
 
 **Customer responsibilities (security in the cloud):**
 - Enable Amazon S3 default encryption (SSE-S3 or SSE-KMS) on the Cost and Usage Report bucket
@@ -147,7 +147,7 @@ For more information, see the [AWS Shared Responsibility Model](https://aws.amaz
 
 ## Note for existing users
 
-If you previously set up Cost and Usage Report tracking with an AWS Glue crawler, AWS Lambda triggers, or an Amazon EventBridge schedule — **you don't need any of that**. This approach uses Athena partition projection, so new billing periods are queryable the moment BCM delivers files, with zero ongoing infrastructure.
+If you previously set up Cost and Usage Report tracking with an AWS Glue crawler, AWS Lambda triggers, or an Amazon EventBridge schedule — **you don't need any of that**. This approach uses Athena partition projection, so new billing periods are queryable the moment AWS Billing and Cost Management delivers files, with zero ongoing infrastructure.
 
 ---
 
