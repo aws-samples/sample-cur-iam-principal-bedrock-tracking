@@ -1,6 +1,6 @@
-# CUR Amazon Athena Setup Guide
+# Cost and Usage Report Amazon Athena Setup Guide
 
-Query AWS Cost and Usage Report (CUR 2.0) data via Amazon Athena using partition projection.
+Query Cost and Usage Report data from AWS Billing and Cost Management via Amazon Athena using partition projection.
 
 ## Important
 
@@ -35,10 +35,10 @@ fi
 
 This sample handles sensitive billing data, including IAM principal identifiers and account information. Review the following before proceeding.
 
-**AWS responsibilities (security of the cloud):** AWS secures the underlying infrastructure for Amazon S3, Amazon Athena, AWS Glue, and BCM services.
+**AWS responsibilities (security of the cloud):** AWS secures the underlying infrastructure for Amazon S3, Amazon Athena, AWS Glue, and AWS Billing and Cost Management services.
 
 **Customer responsibilities (security in the cloud):**
-- Enable Amazon S3 bucket encryption at rest for the CUR bucket
+- Enable Amazon S3 bucket encryption at rest for the Cost and Usage Report bucket
 - Enable S3 Block Public Access
 - Configure bucket policies to restrict access to authorized principals only
 - Enforce TLS-only access via bucket policy
@@ -50,7 +50,7 @@ For more information, see the [AWS Shared Responsibility Model](https://aws.amaz
 
 ### S3 bucket security configuration
 
-Run the following before Step 1 to secure the CUR bucket:
+Run the following before Step 1 to secure the Cost and Usage Report bucket:
 
 **Enable S3 Block Public Access:**
 ```bash
@@ -133,17 +133,17 @@ aws glue put-data-catalog-encryption-settings --region $CUR_REGION \
 
 - AWS CLI configured with permissions per the [Required IAM Permissions](README.md#required-iam-permissions) section
 - BCM Data Export created per Step 0 below, with IAM principal enabled
-- CUR data delivered to Amazon S3: `s3://$CUR_BUCKET/$CUR_DATA_PREFIX`
+- Cost and Usage Report data delivered to Amazon S3: `s3://$CUR_BUCKET/$CUR_DATA_PREFIX`
 - Folder structure follows Hive-style partitioning: `data/BILLING_PERIOD=YYYY-MM/`
 
 ---
 
-## Step 0: Create the BCM Data Export (CUR 2.0)
+## Step 0: Create the BCM Data Export
 
-Before setting up Amazon Athena, you need a BCM Data Export configured with IAM principal tracking enabled. Do this once in the AWS console.
+Before setting up Amazon Athena, you need a BCM Data Export from AWS Billing and Cost Management configured with IAM principal tracking enabled. Do this once in the AWS console.
 
-1. Go to **Billing and Cost Management console** → **Data Exports** → **Create export**
-2. Select export type: **Standard data export** (this is CUR 2.0)
+1. Go to **AWS Billing and Cost Management console** → **Data Exports** → **Create export**
+2. Select export type: **Standard data export** (Cost and Usage Report 2.0 format)
 3. Enter an **export name** (e.g. `curexport`)
 4. Under **Data table configurations**:
    - Check **Include resource IDs**
@@ -177,9 +177,9 @@ aws glue create-database \
 
 ## Step 2: Create Amazon Athena Table with Partition Projection
 
-The CUR 2.0 schema is standardized by AWS — the DDL below works for any Standard Data Export.
+The Cost and Usage Report schema is standardized by AWS — the DDL below works for any Standard Data Export.
 
-> Update `projection.billing_period.range` start date if your CUR data goes back further than `2026-04`.
+> Update `projection.billing_period.range` start date if your Cost and Usage Report data goes back further than `2026-04`.
 
 ```sql
 CREATE EXTERNAL TABLE cur_database.curexport (
@@ -360,4 +360,4 @@ ORDER BY row_count DESC
 
 ## Note for existing users
 
-If you previously set this up with an AWS Glue crawler, AWS Lambda triggers, or Amazon EventBridge scheduled automation, you can delete all of it. Partition projection makes every future billing period queryable automatically with no ongoing infrastructure.
+If you previously set this up with an AWS Glue crawler, AWS Lambda triggers, or Amazon EventBridge scheduled automation, you can remove all of that. Partition projection makes every future billing period queryable automatically with no ongoing infrastructure.

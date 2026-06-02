@@ -1,6 +1,6 @@
 # Analyzing Granular Cost Attribution for Amazon Bedrock via Amazon Athena
 
-Demonstrates how to query AWS Cost and Usage Reports (CUR 2.0) with Amazon Athena to attribute Amazon Bedrock costs to individual IAM principals.
+Demonstrates how to query Cost and Usage Report data exported from AWS Billing and Cost Management with Amazon Athena to attribute Amazon Bedrock costs to individual IAM principals.
 
 Answers questions like:
 - Which IAM user/role is driving our Amazon Bedrock bill?
@@ -12,8 +12,8 @@ Answers questions like:
 
 ```
 ┌────────────────────┐       ┌──────────────────────┐       ┌─────────────────┐
-│  BCM Data Export   │       │     Amazon S3         │       │   AWS Glue      │
-│  (CUR 2.0)        │──────▶│  s3://CUR_BUCKET/     │◀─────▶│  Data Catalog   │
+│  BCM Data Export   │       │     Amazon S3         │       │  AWS Glue       │
+│  (Standard Export) │──────▶│  s3://CUR_BUCKET/     │◀─────▶│  Data Catalog   │
 │                    │       │  curdata/curexport/   │       │  (cur_database) │
 └────────────────────┘       │  data/BILLING_PERIOD= │       └────────┬────────┘
                              └──────────────────────┘                │
@@ -33,7 +33,7 @@ Answers questions like:
                              └──────────────────────┘
 ```
 
-**Data flow:** BCM Data Export delivers CUR 2.0 Parquet files (with IAM principal tracking enabled) to Amazon S3 in Hive-style partitions. An AWS Glue table with partition projection makes each billing period queryable in Amazon Athena automatically — no crawlers or scheduled jobs needed.
+**Data flow:** The BCM Data Export from AWS Billing and Cost Management delivers Cost and Usage Report data as Parquet files (with IAM principal tracking enabled) to Amazon S3 in Hive-style partitions. An AWS Glue table with partition projection makes each billing period queryable in Amazon Athena automatically — no crawlers or scheduled jobs needed.
 
 ---
 
@@ -44,7 +44,7 @@ This repo is driven by an AI coding agent. `agent.md` walks it through checking 
 1. Clone the repo and edit `CUR_BUCKET` / `CUR_REGION` in `agent.md`.
 2. Launch Claude Code (`claude`) or Kiro CLI (`kiro`) in this directory.
 3. Prompt:
-   > Read agent.md and follow its workflow to set up CUR 2.0 tracking and run the Amazon Bedrock-by-principal query for the current month.
+   > Read agent.md and follow its workflow to set up Cost and Usage Report tracking and run the Amazon Bedrock-by-principal query for the current month.
 
 Prefer doing it by hand? See [`manual_setup.md`](./manual_setup.md).
 
@@ -53,7 +53,7 @@ Prefer doing it by hand? See [`manual_setup.md`](./manual_setup.md).
 ## Prerequisites
 
 - AWS CLI authenticated with permissions for AWS Glue, Amazon S3, and Amazon Athena (see [Required IAM Permissions](#required-iam-permissions) below)
-- CUR data in `us-east-1`
+- Cost and Usage Report data in `us-east-1`
 
 ---
 
@@ -91,7 +91,7 @@ The following least-privilege IAM policy grants the permissions needed to run th
       "Resource": "arn:aws:athena:us-east-1:ACCOUNT_ID:workgroup/*"
     },
     {
-      "Sid": "S3ReadCUR",
+      "Sid": "S3ReadBillingData",
       "Effect": "Allow",
       "Action": [
         "s3:GetObject",
@@ -123,8 +123,8 @@ This sample processes sensitive billing data including IAM principal identifiers
 **AWS responsibilities (security of the cloud):** AWS secures the underlying infrastructure for Amazon S3, Amazon Athena, AWS Glue, and AWS Billing and Cost Management (BCM) services.
 
 **Customer responsibilities (security in the cloud):**
-- Enable Amazon S3 default encryption (SSE-S3 or SSE-KMS) on the CUR bucket
-- Enable S3 Block Public Access on the CUR bucket
+- Enable Amazon S3 default encryption (SSE-S3 or SSE-KMS) on the Cost and Usage Report bucket
+- Enable S3 Block Public Access on the Cost and Usage Report bucket
 - Configure S3 bucket policies to restrict access to authorized principals only
 - Enforce TLS-only access via a bucket policy denying `aws:SecureTransport = false`
 - Use IAM policies with least privilege for AWS Glue and Amazon Athena operations
@@ -141,12 +141,13 @@ For more information, see the [AWS Shared Responsibility Model](https://aws.amaz
 |---|---|
 | [`agent.md`](./agent.md) | Steering prompt for Claude Code / Kiro CLI |
 | [`manual_setup.md`](./manual_setup.md) | Manual step-by-step setup |
+| [`THREAT_MODEL.md`](./THREAT_MODEL.md) | Security threat analysis (STRIDE) |
 
 ---
 
 ## Note for existing users
 
-If you previously set up CUR tracking with an AWS Glue crawler, AWS Lambda triggers, or an Amazon EventBridge schedule — **you don't need any of that**. This approach uses Athena partition projection, so new billing periods are queryable the moment BCM delivers files, with zero ongoing infrastructure.
+If you previously set up Cost and Usage Report tracking with an AWS Glue crawler, AWS Lambda triggers, or an Amazon EventBridge schedule — **you don't need any of that**. This approach uses Athena partition projection, so new billing periods are queryable the moment BCM delivers files, with zero ongoing infrastructure.
 
 ---
 

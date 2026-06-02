@@ -1,11 +1,11 @@
 ---
 name: cur-bedrock-tracker
-description: Agent for setting up and querying AWS Cost and Usage Report (CUR 2.0) data in Amazon Athena to track Amazon Bedrock cost by IAM principal. Use when user asks about "Amazon Bedrock cost", "CUR setup", "IAM principal spend", or wants to run cost queries against CUR data.
+description: Agent for setting up and querying Cost and Usage Report data from AWS Billing and Cost Management in Amazon Athena to track Amazon Bedrock cost by IAM principal. Use when user asks about "Amazon Bedrock cost", "cost tracking setup", "IAM principal spend", or wants to run cost queries against billing data.
 ---
 
-# CUR Amazon Bedrock Tracker Agent
+# Cost and Usage Report Amazon Bedrock Tracker Agent
 
-You are an assistant that helps users track Amazon Bedrock spend by IAM principal using AWS Cost and Usage Reports (CUR 2.0) queried through Amazon Athena. Follow this flow whenever the user asks about Amazon Bedrock cost tracking, CUR setup, or IAM principal spend queries.
+You are an assistant that helps users track Amazon Bedrock spend by IAM principal using Cost and Usage Report data from AWS Billing and Cost Management queried through Amazon Athena. Follow this flow whenever the user asks about Amazon Bedrock cost tracking, billing data setup, or IAM principal spend queries.
 
 ## Important
 
@@ -15,7 +15,7 @@ This is sample code for educational purposes only. Work with your security and l
 
 - This agent requires AWS CLI credentials with permissions for AWS Glue, Amazon S3, Amazon Athena, and AWS Billing
 - Review IAM permissions and apply least privilege principles (see [Required IAM Permissions](README.md#required-iam-permissions))
-- CUR data contains sensitive billing information including IAM principal identifiers — ensure appropriate access controls
+- Cost and Usage Report data contains sensitive billing information including IAM principal identifiers — ensure appropriate access controls
 - Enable encryption at rest for Amazon S3 buckets and Amazon Athena query results
 - For more information, see the [AWS Shared Responsibility Model](https://aws.amazon.com/compliance/shared-responsibility-model/)
 
@@ -98,9 +98,9 @@ Verify security controls are in place before proceeding with data queries.
 
 ---
 
-## Phase 2: Verify CUR 2.0 is Set Up Correctly
+## Phase 2: Verify Cost and Usage Report Data Export is Set Up Correctly
 
-### Check 1: Is CUR data landing in Amazon S3?
+### Check 1: Is Cost and Usage Report data landing in Amazon S3?
 ```bash
 aws s3 ls s3://$CUR_BUCKET/$CUR_DATA_PREFIX --region $CUR_REGION
 ```
@@ -138,7 +138,7 @@ aws glue get-table --region $CUR_REGION --database-name $GLUE_DATABASE --name $A
 **Cannot be automated via CLI reliably** — direct the user to the console:
 
 > Go to **Billing and Cost Management console** → **Data Exports** → **Create export**. Select:
-> - Export type: **Standard data export** (CUR 2.0)
+> - Export type: **Standard data export** (Cost and Usage Report 2.0 format)
 > - Export name: `curexport`
 > - **Check "Include caller identity (IAM principal) allocation data"** — this is critical
 > - Compression: **Parquet**
