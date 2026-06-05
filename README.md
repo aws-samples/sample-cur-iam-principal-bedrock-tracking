@@ -41,7 +41,7 @@ Answers questions like:
 
 This repo is driven by an AI coding agent. `agent.md` walks it through checking prereqs, setting up missing pieces, and running the query.
 
-1. Clone the repo and edit `CUR_BUCKET` / `CUR_REGION` in `agent.md`.
+1. Clone the repo.
 2. Launch Claude Code (`claude`) or Kiro CLI (`kiro`) in this directory.
 3. Prompt:
    > Read agent.md and follow its workflow to set up Cost and Usage Report tracking and run the Amazon Bedrock-by-principal query for the current month.
