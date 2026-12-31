@@ -10,3 +10,11 @@ Thumbs.db
 
 # Athena query results (if user runs locally)
 athena-results/
+
+# Python
+__pycache__/
+*.pyc
+
+# Toolkit outputs (may contain IAM principals and developer identities)
+output/
+demo-output/

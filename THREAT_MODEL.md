@@ -51,6 +51,9 @@ Security analysis for the Cost and Usage Report Amazon Bedrock tracking sample.
 | AWS Glue Data Catalog metadata | MEDIUM | Table schemas and Amazon Simple Storage Service (Amazon S3) locations |
 | Amazon Athena query results | HIGH | Aggregated cost data by principal |
 | Amazon Athena query history | MEDIUM | Reveals what queries analysts run |
+| v2 toolkit input files (CUR CSV export, Claude Code usage CSV, identity map) | HIGH | Local copies of billing data, IAM principal ARNs, developer identifiers (for example, emails) and team structure |
+| v2 toolkit outputs (`summary.json`, `report.html`, `alerts.jsonl`, `focus_export.csv`) | HIGH | Per-developer and per-team spend; same sensitivity as Amazon Athena query results |
+| Slack incoming webhook URL (optional) | HIGH | Bearer-style secret: anyone holding it can post to the channel |
 
 ---
 
@@ -113,6 +116,106 @@ Security analysis for the Cost and Usage Report Amazon Bedrock tracking sample.
 
 ---
 
+## v2 Cost Governance Toolkit (`cost_governance/`)
+
+v2 adds executable Python code. It runs locally on the analyst's workstation or a CI runner, reads files supplied by the user, and writes files to an output directory.
+
+**Data flow:**
+
+```
+CUR CSV export ─┐
+Claude Code CSV ─┼─▶ cost_governance (local process) ─▶ output/ (JSON, HTML, CSV, JSON lines)
+identity map ───┤                                    └─▶ Slack incoming webhook (only if --slack-webhook is passed)
+budgets JSON ───┘
+```
+
+**Properties relevant to security:**
+
+- No AWS API calls and no AWS credentials needed. Producing the CUR export (Amazon Athena) stays covered by T1–T5 and the least-privilege policy in README.md.
+- No shell execution, no `eval`/`exec`, no dynamic imports, no deserialization other than `csv` and `json` from the Python standard library.
+- No listening sockets. The only network call is an HTTPS POST to a user-supplied Slack incoming webhook, made only when `--slack-webhook` is passed explicitly. The synthetic demo never makes it.
+- No third-party dependencies (standard library only), so there is no package supply chain to manage.
+- Reports and alerts only: the toolkit has no ability to block, throttle or modify workloads.
+
+### T6: Malicious content in input files rendered into the HTML report
+
+| | |
+|---|---|
+| **Category** | Tampering / Information Disclosure (cross-site scripting) |
+| **Threat** | Values from input CSVs (principal ARNs, session names, team names, usage types, model names) contain HTML or script, for example a role session name chosen by whoever assumed the role, and execute when the report is opened |
+| **Impact** | Script running in the viewer's browser with access to the report contents |
+| **Likelihood** | Low — requires control over an input value; role session names are caller-chosen |
+| **Mitigation** | (1) Every input-derived value is HTML-escaped with `html.escape` at the point it is written into markup. (2) No input-derived value is placed into a URL, `href`, `src`, script, style or event-handler context; the only data-dependent attribute is a CSS class chosen from a fixed allowlist. (3) The report contains no scripts or external resources and sets `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'`. (4) Unicode bidirectional overrides and isolates and other control characters are replaced with U+FFFD in the report, CSV cells and Slack text, so a name cannot be made to display as something else. (5) Unit tests and a fuzz run assert that script and markup payloads are escaped |
+| **Residual risk** | Low |
+
+### T7: Spreadsheet formula injection in CSV outputs
+
+| | |
+|---|---|
+| **Category** | Tampering |
+| **Threat** | A value starting with `=`, `+`, `-`, `@`, tab or carriage return in `focus_export.csv` is interpreted as a formula when opened in a spreadsheet |
+| **Impact** | Formula execution or data exfiltration from the analyst's spreadsheet application |
+| **Likelihood** | Low |
+| **Mitigation** | Free-text cells (`ResourceId`, `x_UsageType`, `x_LineItemType`) have bidirectional-override and control characters replaced, and cells that start with a formula character are prefixed with `'`. Numeric cells are written as numbers so negative credits are preserved. Covered by unit tests |
+| **Residual risk** | Low |
+
+### T8: Malformed or oversized input files
+
+| | |
+|---|---|
+| **Category** | Denial of Service / Tampering |
+| **Threat** | Malformed CSV or JSON (missing columns, non-numeric costs, invalid dates, duplicate identity keys) produces wrong totals silently, or a very large file exhausts memory |
+| **Impact** | Misleading attribution or budget alerts; local process failure |
+| **Likelihood** | Medium for malformed input; low for resource exhaustion |
+| **Mitigation** | (1) Required columns are validated up front. (2) Costs must be finite numbers (blank, `NaN` and infinity are rejected) and dates must be ISO dates with at most a time part; failures stop the run with file and line number instead of being skipped. (3) Non-UTF-8 files and malformed CSV (for example, NUL bytes) produce a clean error (exit code 2), not a traceback. (4) Duplicate identity-map keys and non-positive or non-finite budgets are rejected. (5) Rows from other services are skipped and listed by product code with row count and cost in `summary.json` and the report. (6) The standard `csv` field size limit applies. Users should pre-aggregate large exports (the example query aggregates per day) |
+| **Residual risk** | Low — memory scales with input rows; documented |
+
+### T9: Exposure of developer identities in outputs
+
+| | |
+|---|---|
+| **Category** | Information Disclosure |
+| **Threat** | Output files containing IAM principal ARNs, developer emails and per-person spend are committed to source control, shared broadly, or left on shared machines |
+| **Impact** | Disclosure of personal data and organization structure; inappropriate use of per-person spend data |
+| **Likelihood** | Medium |
+| **Mitigation** | (1) `output/` and `demo-output/` are in `.gitignore`. (2) README states outputs carry the same sensitivity as the CUR data. (3) The demo uses only synthetic identities (`example.com`, documentation account `111122223333`). (4) Store outputs on encrypted storage with access limited to the people who need them, and follow your organization's policies on personal data |
+| **Residual risk** | Medium — depends on how users handle outputs |
+
+### T10: Slack webhook misuse or leakage
+
+| | |
+|---|---|
+| **Category** | Information Disclosure / Spoofing |
+| **Threat** | (a) The webhook URL leaks through shell history, logs or error messages. (b) A crafted URL sends alert data to an attacker-controlled host. (c) Alert text reveals spend data to a broad channel |
+| **Impact** | Unauthorized posting to the channel; spend data sent to an unintended recipient |
+| **Likelihood** | Low |
+| **Mitigation** | (1) The webhook is used only when passed explicitly; there is no default or environment-variable fallback. (2) Only `https://hooks.slack.com/services/` (or `/triggers/`, `/workflows/`) URLs on port 443 are accepted, with no whitespace, control characters, fragment or embedded credentials; the URL is validated before any processing. (3) Every failure of the request, including unexpected exception types, is reported by exception type or HTTP status only; the URL never appears in output or errors. Covered by tests, including a malformed-URL exception that embeds the URL. (4) One summary message is sent (team names and amounts, at most 25 alerts), not raw records; Slack control characters (`<`, `>`, `&`) are escaped so identity-map values cannot trigger mentions such as `<!channel>`. (5) `--notify-since` limits repeated posts on scheduled runs. (6) README tells users to treat the URL as a secret and to post only to a restricted channel |
+| **Residual risk** | Low |
+
+### T11: Double counting or misattribution leads to wrong decisions
+
+| | |
+|---|---|
+| **Category** | Tampering (integrity of results) |
+| **Threat** | Claude Code spend billed through Amazon Bedrock is counted twice (CUR plus telemetry), or a wrong identity-map entry assigns spend to the wrong team |
+| **Impact** | Inflated totals, false budget alerts, incorrect chargeback |
+| **Likelihood** | Medium without controls |
+| **Mitigation** | (1) Claude Code cost is non-additive by default (`--claude-code-billing bedrock`) and excluded from totals, budgets, anomaly detection and the FOCUS export. A test proves the CUR total is unchanged when the Claude Code file is added. (2) Unmatched spend is reported as `(unattributed)` with its percentage, never redistributed. (3) `summary.json` reports how each dollar was matched (exact, session, user, role, unmapped). (4) Account-specific role and user ARNs match only their own account, and bare names never match IAM users or roles, so one key cannot capture another account's or another kind of principal's spend. (5) Credits, refunds and taxes (`line_item_line_item_type`) are reported separately and excluded from attribution, budgets and anomalies, so a credit cannot produce negative unattributed spend or hide an overrun. (6) Anomaly detection skips days without a full 7-day window of data, so missing data is not mistaken for zero spend. (7) Budget thresholds are compared after rounding so floating-point error cannot suppress an alert. (8) README instructs users to reconcile against the invoice before chargeback |
+| **Residual risk** | Low — the billing mode remains a user declaration |
+
+### T12: Unintended enforcement
+
+| | |
+|---|---|
+| **Category** | Elevation of Privilege / Denial of Service |
+| **Threat** | Alert output is wired to automation that blocks developers or workloads |
+| **Impact** | Disruption of legitimate work based on lagging or misattributed data |
+| **Likelihood** | Low |
+| **Mitigation** | The toolkit only writes files and optionally posts one Slack message; it has no credentials and no API to block or throttle anything. README documents CUR lag and attribution limits so alerts are treated as signals, not enforcement |
+| **Residual risk** | Low |
+
+---
+
 ## Security Controls Summary
 
 | Control | Implementation | Status |
@@ -126,6 +229,12 @@ Security analysis for the Cost and Usage Report Amazon Bedrock tracking sample.
 | Audit logging | AWS CloudTrail for API calls and data events | Documented in manual_setup.md |
 | Data integrity | Amazon S3 versioning recommendation | Documented in threat T3 |
 | Key management | AWS Key Management Service (AWS KMS) strategy | Documented in manual_setup.md |
+| Output encoding (v2 HTML report) | `html.escape` at every sink, no scripts, restrictive Content-Security-Policy | Implemented in `cost_governance/report.py`; unit tested |
+| CSV formula injection (v2) | Formula-prefix neutralization on free-text cells | Implemented in `cost_governance/focus.py`; unit tested |
+| Input validation (v2) | Required columns, strict number/date parsing, duplicate-key and budget checks | Implemented in `cost_governance/adapters.py`, `identity.py`, `guardrails.py`; unit tested |
+| Egress restriction (v2) | Optional Slack webhook only, `https://hooks.slack.com` allowlist, URL never logged | Implemented in `cost_governance/alerts.py`; unit tested |
+| Least privilege (v2) | No AWS credentials, no AWS calls, no shell execution, no third-party packages | By design |
+| Output handling (v2) | Output folders git-ignored; sensitivity documented | `.gitignore`, README.md |
 
 ---
 
@@ -135,3 +244,5 @@ Security analysis for the Cost and Usage Report Amazon Bedrock tracking sample.
 2. Users authenticate via IAM (IAM users, roles, or AWS IAM Identity Center)
 3. The Amazon S3 bucket is not shared with external accounts
 4. This is sample code for educational purposes — production deployments require additional controls based on organizational requirements
+5. (v2) The toolkit runs on a workstation or CI runner controlled by the user, and input files come from the user's own CUR export and Claude Code telemetry
+6. (v2) Users choose the Claude Code billing mode correctly for their setup; the toolkit cannot verify it

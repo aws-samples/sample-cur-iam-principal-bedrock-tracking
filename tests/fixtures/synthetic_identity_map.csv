@@ -1,0 +1,4 @@
+principal_id,team,project,developer
+alice@example.com,platform,agent-infra,
+bob@example.com,product,support-copilot,Bob
+user/ci-bot,product,support-copilot,ci-bot (automation)

@@ -29,7 +29,7 @@ For more information, see the [AWS Shared Responsibility Model](https://aws.amaz
 ```bash
 CUR_BUCKET="<your-cur-bucket>"
 CUR_REGION="us-east-1"
-CUR_DATA_PREFIX="curdata/curexport/data/"
+CUR_DATA_PREFIX="curdata/curexport/curexport/data/"   # <path prefix>/<export name>/data/
 GLUE_DATABASE="cur_database"
 ATHENA_TABLE="curexport"
 ```
@@ -186,7 +186,7 @@ Once prereqs pass, run the tracking query for the current billing period:
 SELECT
     line_item_iam_principal,
     line_item_usage_type,
-    SUM(line_item_usage_amount) AS total_tokens,
+    SUM(line_item_usage_amount) AS total_usage_amount,
     SUM(line_item_unblended_cost) AS total_cost
 FROM cur_database.curexport
 WHERE billing_period = DATE_FORMAT(CURRENT_DATE, '%Y-%m')
@@ -220,6 +220,27 @@ Present results to the user as a ranked table of IAM principals and their Amazon
 
 ---
 
+## Phase 5 (optional): Team attribution and budget alerts with the v2 toolkit
+
+Only if the user asks for team/project attribution, Claude Code usage, or budget alerts.
+
+1. Run the query in `examples/athena_bedrock_export.sql` (read-only) for the requested billing period and the one before it, using the same `start-query-execution` command as Phase 4. Download the result outside the repository:
+   ```bash
+   aws s3 cp s3://$CUR_BUCKET/athena-results/$QID.csv ~/cost-governance-inputs/bedrock_export.csv
+   ```
+2. Ask the user for an identity map (`principal_id,team,project[,developer]`) and a budgets file (`{"team": monthly_budget_usd}`). Do not invent team assignments. Keep these files outside the repository; they contain identities.
+3. If the user has Claude Code usage, ask whether Claude Code is billed through Amazon Bedrock (`--claude-code-billing bedrock`, the default) or outside AWS (`anthropic`). If unsure, use `bedrock`.
+4. Run:
+   ```bash
+   python3 -m cost_governance report --cur <export.csv> --identity-map <map.csv> --budgets <budgets.json> --out output
+   ```
+   If the user has a Claude Code usage CSV in the toolkit format (see README), add `--claude-code <file.csv> --claude-code-billing <bedrock|anthropic>`. Exit code 2 means an input error; show the message to the user. Do not pass `--slack-webhook` unless the user supplies the URL.
+5. Summarize billed spend, attributed and unattributed %, and alerts. Remind the user that outputs contain IAM principals and developer identities.
+
+The toolkit only reports and alerts; never use its output to block or throttle workloads.
+
+---
+
 ## Common Pitfalls to Watch For
 
 | Symptom | Likely Cause | Fix |
@@ -229,6 +250,7 @@ Present results to the user as a ranked table of IAM principals and their Amazon
 | "Entity Not Found" on AWS Glue table | Database/table in wrong region | Pass `--region us-east-1` explicitly |
 | Amazon Athena "Run" button grayed out | No query results location | Set it in Amazon Athena Settings |
 | Filter `!= ''` missing data | NULL values pass `!= ''` filter | Add `IS NOT NULL AND != ''` |
+| Queries return 0 rows although Parquet files exist | AWS Data Exports writes to `<path prefix>/<export name>/data/`, so the table `LOCATION` is missing the export-name folder | Run `aws s3 ls s3://$CUR_BUCKET/curdata/ --recursive \| head` and point `LOCATION` and `storage.location.template` at the folder that contains `BILLING_PERIOD=` |
 
 ---
 

@@ -1,0 +1,47 @@
+# Changelog
+
+All notable changes to this sample are documented here.
+
+## [2.0.0] - Unreleased (draft, pending review)
+
+Extends the Amazon Bedrock cost-attribution sample with Claude Code attribution and budget guardrails.
+
+### Added
+- `cost_governance/`: local command line toolkit (Python 3.9+, standard library only, no AWS calls).
+  - Amazon Bedrock adapter for Amazon Athena CSV exports of CUR 2.0, using the documented column names (`line_item_usage_start_date`, `line_item_usage_type`, `line_item_iam_principal`, `line_item_usage_amount`, `line_item_unblended_cost`, optional `line_item_product_code`). `line_item_usage_type` is kept verbatim; model and token counts are not derived from it.
+  - Claude Code adapter for the toolkit's own import CSV (`date, user_id, model, input_tokens, output_tokens, cost_usd`, optional `session_id`). This is not a native Anthropic export format.
+  - `--claude-code-billing bedrock|anthropic`. The default, `bedrock`, treats Claude Code cost as already included in the CUR: reported separately, never added to totals, budgets, anomaly detection or the FOCUS export.
+  - Identity mapping from IAM principal ARNs (assumed-role sessions, IAM users, IAM roles) and Claude Code user IDs to developer, team and project. Unmatched spend is reported as `(unattributed)` with its share.
+  - Attribution summary by team, developer, principal, project, service, model and usage type, plus attribution coverage by match method (`summary.json`, `report.html`).
+  - Per-team monthly budget alerts at 50/80/100% with threshold-crossing dates, and daily anomaly alerts (more than 2x the trailing 7-day average and more than $25) written to `alerts.jsonl`. Alerts only; nothing is blocked or throttled.
+  - FOCUS-aligned CSV export (`focus_export.csv`).
+  - Optional Slack incoming-webhook notification, sent only when `--slack-webhook` is passed explicitly; `--notify-since` limits posts to new alerts on scheduled runs.
+  - Spend by week (Monday start) per team and developer, and a linear month-end projection with forecast warnings for the latest incomplete month.
+  - Credits, refunds and taxes (`line_item_line_item_type`) reported separately from usage; skipped product codes listed with cost; `--extra-product-code` to keep more codes.
+  - One-command synthetic demo: `python3 -m cost_governance demo`.
+- `tests/`: unit and end-to-end tests with synthetic fixtures.
+- `examples/`: Amazon Athena export query, identity map, budgets and Claude Code import examples.
+- `.github/workflows/ci.yml`: runs the tests and the demo on Python 3.9 and 3.12.
+
+### Fixed before release (pre-publication review)
+- Slack webhook URLs with whitespace or control characters are rejected, and no request failure can print the URL.
+- Credits without a principal no longer push unattributed spend negative or attributed spend above 100%.
+- Gaps in the input are no longer treated as zero spend by anomaly detection.
+- IAM role ARNs copied from the console (with paths) now match assumed-role sessions; account-specific keys no longer match other accounts; bare names no longer collide across principal kinds.
+- Non-UTF-8 files, malformed CSV, `NaN`/infinite costs and dates with trailing text now fail with a clear error instead of a traceback or invalid JSON; budgets JSON accepts a byte-order mark.
+- A month that lands exactly on 100% of budget now raises the 100% alert despite floating-point rounding.
+- Corrected the Data Exports path in `manual_setup.md` and `agent.md`: AWS adds the export name, so files land under `curdata/curexport/curexport/data/`. Tables created from the v1 instructions return 0 rows; update `LOCATION` and `storage.location.template`.
+- The v1 example queries labelled the `line_item_usage_amount` sum `total_tokens`; it is now `total_usage_amount`, because the unit depends on the usage type (for example, thousands of tokens).
+- Bidirectional-override and control characters in input values are replaced in the HTML report, CSV export and Slack text so names cannot display as something else.
+- Identity-map rows without a team are rejected instead of silently ignored, and budget keys that differ from a team name only by case produce a warning.
+
+### Changed
+- `README.md`: v2 section covering problem, architecture, setup, input formats, outputs and limitations.
+- `THREAT_MODEL.md`: threats T6–T12 and controls for the new code.
+- `SECURITY_SCAN_RESULTS.md`: marked as requiring a rescan for v2; the v1 attestation does not cover the new code.
+- `agent.md`: optional Phase 5 for running the toolkit on query results.
+- `.gitignore`: Python caches and toolkit output folders.
+
+## [1.0.0] - 2026-06-05
+
+Initial aws-samples publication (documentation only): agent-driven and manual setup for querying CUR 2.0 IAM principal data with Amazon Athena using partition projection, plus the threat model and security guidance.

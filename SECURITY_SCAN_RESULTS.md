@@ -1,5 +1,7 @@
 # Security Scan Results
 
+> **v2 status: RESCAN REQUIRED before publishing.** v2 adds executable Python code (`cost_governance/`, `tests/`) and a GitHub Actions workflow. The results and attestation below cover the v1 documentation-only repository (scanned 2026-06-02) and do **not** cover v2. The statements that the repository contains no executable code no longer apply. Rerun the security scan on the v2 branch and record the results here before release. Security analysis for the new code is in [THREAT_MODEL.md](THREAT_MODEL.md#v2-cost-governance-toolkit-cost_governance).
+
 ## Scan Summary
 
 | Scanner | Target | Result | Date |

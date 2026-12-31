@@ -1,0 +1,5 @@
+principal_id,team,project,developer
+alice@example.com,platform,agent-infra,
+bob@example.com,product,support-copilot,
+user/ci-product,product,support-copilot,ci-product (automation)
+arn:aws:iam::111122223333:role/service-role/DocPipelineBatchRole,data,doc-pipeline,
