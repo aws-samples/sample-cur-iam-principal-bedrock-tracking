@@ -1,5 +1,25 @@
 # Security Scan Results
 
+## v2.1 Cost Governance Toolkit
+
+AWS Slingshot scanned commit `3ebffcd3c0f40b702ea0b6c99d5eba5d97d3b262`
+(tree `b4332e7376d11f07a04777c13653c6550f26dd05`) on 2027-01-01, submitted from
+a clean checkout of that exact commit. The scan passed with zero critical, high
+or medium findings. Policy validation was not applicable.
+
+The scan reported five low-severity findings, all from the rule
+`generic.secrets.security.detected-aws-account-id`. Each one flags
+`111122223333`, the example account ID used in AWS documentation, in the
+synthetic demo data (`cost_governance/demo.py`) and tests (`tests/test_v21.py`).
+It is not a real account, so no change was made.
+
+Coverage: the commit contains 42 tracked files; the scanner reported 41. The
+only empty file in the commit is `tests/__init__.py`, which is probably the one
+that was not included, but the scanner did not name it.
+
+The scan result applies to that commit. Later commits on the release branch
+change only this record.
+
 ## v2 Cost Governance Toolkit
 
 AWS Slingshot approved the Open Source scan of commit
