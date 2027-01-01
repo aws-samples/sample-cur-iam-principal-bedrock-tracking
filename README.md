@@ -6,7 +6,7 @@ Answers questions like:
 - Which IAM user/role is driving our Amazon Bedrock bill?
 - How much did principal X spend on Amazon Bedrock last month?
 
-**New in v2:** a local cost governance toolkit that turns the output of [`examples/athena_bedrock_export.sql`](./examples/athena_bedrock_export.sql) into per-developer, per-team and per-project attribution, adds Claude Code usage, and raises monthly budget and anomaly alerts. See [v2: Cost governance toolkit](#v2-cost-governance-toolkit-claude-code-attribution-and-budget-alerts).
+**New in v2:** a local cost governance toolkit that turns the output of [`examples/athena_bedrock_export.sql`](./examples/athena_bedrock_export.sql) into per-developer, per-team and per-project attribution for any generative AI workload on Amazon Bedrock, optionally adds per-tool usage detail (such as Claude Code), and raises monthly budget and anomaly alerts. See [v2: Cost governance toolkit](#v2-generative-ai-cost-governance-toolkit-attribution-and-budget-alerts).
 
 ---
 
@@ -160,11 +160,11 @@ For more information, see the [AWS Shared Responsibility Model](https://aws.amaz
 
 ---
 
-## v2: Cost governance toolkit (Claude Code attribution and budget alerts)
+## v2: Generative AI cost governance toolkit (attribution and budget alerts)
 
 ### Problem
 
-Engineering leaders rolling out Claude Code and Amazon Bedrock need to answer "which developer, team or project spent what this week, and are we about to exceed the budget?" Spend arrives as an account-level total, split across IAM roles, shared keys and seats, and usually gets explained only after an overrun. The query above attributes Amazon Bedrock cost in the AWS Cost and Usage Report (CUR) to IAM principals. The toolkit reads a per-day export of the same data (from [`examples/athena_bedrock_export.sql`](./examples/athena_bedrock_export.sql), which adds the date and line item type columns the toolkit needs) and takes it the rest of the way to teams, projects and alerts.
+Engineering and finance leaders rolling out generative AI on Amazon Bedrock (AI coding assistants such as Claude Code, agents, chat applications and batch pipelines) need to answer "which developer, team or project spent what this week, and are we about to exceed the budget?" Spend arrives as an account-level total, split across IAM roles, shared keys and seats, and usually gets explained only after an overrun. The query above attributes Amazon Bedrock cost in the AWS Cost and Usage Report (CUR) to IAM principals. The toolkit reads a per-day export of the same data (from [`examples/athena_bedrock_export.sql`](./examples/athena_bedrock_export.sql), which adds the date and line item type columns the toolkit needs) and takes it the rest of the way to teams, projects and alerts. This covers all Amazon Bedrock spend in the CUR, whichever model or application generated it.
 
 ### Architecture
 
@@ -230,7 +230,7 @@ Run the tests with `python3 -m unittest discover -s tests -t .`
 
 Values are parsed strictly: costs must be finite numbers (blank, `NaN` and `inf` are rejected); dates must be `YYYY-MM-DD`, optionally followed by a time; a blank `line_item_usage_amount` counts as 0. Files must be UTF-8 (a byte-order mark is fine). Any error stops the run with the file and line number. The CUR is the source of truth for dollars. `line_item_usage_type` is kept verbatim as a reporting dimension; the toolkit does **not** derive model names or input/output tokens from it.
 
-**Claude Code (toolkit import format).** This is the toolkit's own CSV contract, **not** a native Anthropic export. Produce it from your Claude Code telemetry or usage report:
+**Optional tool usage detail: Claude Code (toolkit import format).** The CUR attributes spend to IAM principals but can't show which session or model choice inside a tool drove it. This optional import adds that detail; in this release it is exposed as `--claude-code`. This is the toolkit's own CSV contract, **not** a native Anthropic export. Produce it from your Claude Code telemetry or usage report:
 
 | Column | Required | Notes |
 |---|---|---|

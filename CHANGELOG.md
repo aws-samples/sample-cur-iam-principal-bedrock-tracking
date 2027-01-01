@@ -4,7 +4,7 @@ All notable changes to this sample are documented here.
 
 ## [2.0.0] - 2027-01-01
 
-Extends the Amazon Bedrock cost-attribution sample with Claude Code attribution and budget guardrails.
+Extends the Amazon Bedrock cost-attribution sample with developer, team and project attribution and budget guardrails for generative AI workloads on Amazon Bedrock, with optional Claude Code usage detail.
 
 ### Added
 - `cost_governance/`: local command line toolkit (Python 3.9+, standard library only, no AWS calls).
