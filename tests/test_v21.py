@@ -480,6 +480,20 @@ class ReportCurrencyTest(unittest.TestCase):
         self.assertIn("EUR 10.00", html)
 
 
+class UnattributedReportLayoutTest(unittest.TestCase):
+    def test_principal_and_action_escaped_in_own_rows(self):
+        from cost_governance.report import render_html
+        evil = "arn:aws:sts::111122223333:assumed-role/R/<script>x</script>\u202e"
+        s = summarize([record(principal=evil, team="(unattributed)", cost=2.0)])
+        html = render_html(s, [], [])
+        section = html[html.index("Unattributed spend: what to map"):]
+        self.assertNotIn("<script>", section)
+        self.assertNotIn("\u202e", section)
+        self.assertIn("&lt;script&gt;", section)
+        self.assertIn('<tr class="action"><td colspan="6">Map the role', section)
+        self.assertIn("arn:aws:iam::111122223333:role/R", section)
+
+
 class DemoV21Test(TmpDirTest):
     def test_demo_reconciles_and_writes_unmapped(self):
         with contextlib.redirect_stdout(io.StringIO()), \

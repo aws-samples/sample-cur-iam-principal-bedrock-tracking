@@ -2,6 +2,11 @@
 
 All notable changes to this sample are documented here.
 
+## [2.1.1] - Unreleased
+
+### Changed
+- HTML report: the "Unattributed spend: what to map" table puts each suggested action on its own full-width row below the principal, and long ARNs wrap instead of squeezing the other columns. Report layout only; no change to calculations or other outputs.
+
 ## [2.1.0] - 2027-01-01
 
 Makes reviews trustworthy: a team can explain its spend, trust its budget alerts and resolve missing ownership without rebuilding the analysis each week.

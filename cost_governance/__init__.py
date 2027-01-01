@@ -19,4 +19,4 @@ network call when the user explicitly passes a Slack webhook URL.
 This is sample code. Evaluate it before use with production accounts or data.
 """
 
-__version__ = "2.1.0"
+__version__ = "2.1.1"
