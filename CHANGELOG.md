@@ -38,7 +38,7 @@ Extends the Amazon Bedrock cost-attribution sample with Claude Code attribution 
 ### Changed
 - `README.md`: v2 section covering problem, architecture, setup, input formats, outputs and limitations.
 - `THREAT_MODEL.md`: threats T6–T12 and controls for the new code.
-- `SECURITY_SCAN_RESULTS.md`: marked as requiring a rescan for v2; the v1 attestation does not cover the new code.
+- `SECURITY_SCAN_RESULTS.md`: records the v2 Slingshot scan (commit `2d41817`, 2027-01-01, approved with no high-severity findings); v1 results kept as history.
 - `agent.md`: optional Phase 5 for running the toolkit on query results.
 - `.gitignore`: Python caches and toolkit output folders.
 
