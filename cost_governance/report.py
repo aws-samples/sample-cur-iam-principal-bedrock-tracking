@@ -39,6 +39,8 @@ th{background:#f4f6f9}td.n{text-align:right;font-variant-numeric:tabular-nums}
 .critical{color:#a4000f;font-weight:600}.warning{color:#8a5300;font-weight:600}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 2rem}
 .nw{white-space:nowrap}
+.id{overflow-wrap:anywhere;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.82rem}
+tr.action td{color:#5b6475;border-top:0;padding-top:0}
 footer{margin-top:2.5rem;color:#5b6475;font-size:.85rem}
 """
 
@@ -220,13 +222,23 @@ def render_html(summary, alerts, budget_rows, synthetic=False):
     if unmapped:
         parts.append("<p class=\"sub\">Add the suggested key to the identity map with a team. "
                      "unmapped_principals.csv has these rows ready to fill in.</p>")
-        parts.append(_table(
-            ["Principal", "Account", "Amount", "Share of unattributed", "Dates",
-             "Suggested key", "Action"],
-            [(r["principal_id"], r["account_id"] or "—", m(r["amount"]),
-              "%.1f%%" % r["share_of_unattributed_pct"],
-              "%s to %s" % (r["first_date"], r["last_date"]), r["suggested_key"] or "—",
-              r["suggested_action"]) for r in unmapped[:20]], numeric=(2, 3)))
+        # One row per principal, with the suggested action on a full-width row
+        # below it so long ARNs and sentences don't squeeze into narrow columns.
+        rows = []
+        for r in unmapped[:20]:
+            rows.append(
+                "<tr><td class=\"id\">%s</td><td class=\"nw\">%s</td><td class=\"n\">%s</td>"
+                "<td class=\"n\">%.1f%%</td><td class=\"nw\">%s<br>%s</td>"
+                "<td class=\"id\">%s</td></tr>"
+                % (escape(r["principal_id"]), escape(r["account_id"] or "—"),
+                   escape(m(r["amount"])), r["share_of_unattributed_pct"],
+                   escape(r["first_date"]), escape(r["last_date"]),
+                   escape(r["suggested_key"] or "—")))
+            rows.append("<tr class=\"action\"><td colspan=\"6\">%s</td></tr>"
+                        % escape(r["suggested_action"]))
+        parts.append("<table><tr><th>Principal</th><th>Account</th><th>Amount</th>"
+                     "<th>Share</th><th>First / last seen</th><th>Suggested identity-map key"
+                     "</th></tr>%s</table>" % "".join(rows))
         if len(unmapped) > 20:
             parts.append("<p class=\"sub\">Top 20 of %d shown; full list in summary.json.</p>"
                          % len(unmapped))
