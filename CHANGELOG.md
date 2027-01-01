@@ -2,7 +2,7 @@
 
 All notable changes to this sample are documented here.
 
-## [2.0.0] - Unreleased (draft, pending review)
+## [2.0.0] - 2027-01-01
 
 Extends the Amazon Bedrock cost-attribution sample with Claude Code attribution and budget guardrails.
 
