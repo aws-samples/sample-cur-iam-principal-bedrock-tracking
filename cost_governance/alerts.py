@@ -58,20 +58,30 @@ def _slack_escape(text):
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def slack_payload(alerts, data_label):
-    lines = ["GenAI cost guardrails (%s): %d alert(s)" % (data_label, len(alerts))]
+def slack_payload(alerts, data_label, data_through=None, retractions=()):
+    retractions = list(retractions)
+    lines = ["GenAI cost guardrails (%s): %d alert(s)%s%s"
+             % (data_label, len(alerts),
+                ", %d retraction(s)" % len(retractions) if retractions else "",
+                ", data through %s" % data_through if data_through else "")]
     order = {"critical": 0, "warning": 1, "info": 2}
     for a in sorted(alerts, key=lambda a: order.get(a["severity"], 3))[:MAX_SLACK_LINES]:
         lines.append("- [%s] %s" % (a["severity"], a["message"]))
     if len(alerts) > MAX_SLACK_LINES:
         lines.append("...and %d more (see alerts.jsonl)" % (len(alerts) - MAX_SLACK_LINES))
+    for r in retractions[:MAX_SLACK_LINES]:
+        lines.append("- [retracted] no longer holds with the current data: %s"
+                     % (r.get("last_message") or r.get("alert_id", "")))
+    if len(retractions) > MAX_SLACK_LINES:
+        lines.append("...and %d more retraction(s) (see the report)"
+                     % (len(retractions) - MAX_SLACK_LINES))
     return {"text": _slack_escape("\n".join(lines))}
 
 
-def send_slack(alerts, url, data_label, timeout=10):
+def send_slack(alerts, url, data_label, timeout=10, data_through=None, retractions=()):
     """POST one summary message. Raises RuntimeError; never echoes the URL."""
     validate_slack_webhook(url)
-    body = json.dumps(slack_payload(alerts, data_label)).encode("utf-8")
+    body = json.dumps(slack_payload(alerts, data_label, data_through, retractions)).encode("utf-8")
     req = urllib.request.Request(url, data=body, method="POST",
                                  headers={"Content-Type": "application/json"})
     try:

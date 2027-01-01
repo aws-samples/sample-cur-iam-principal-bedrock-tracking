@@ -125,8 +125,10 @@ v2 adds executable Python code. It runs locally on the analyst's workstation or 
 ```
 CUR CSV export ─┐
 Claude Code CSV ─┼─▶ cost_governance (local process) ─▶ output/ (JSON, HTML, CSV, JSON lines)
-identity map ───┤                                    └─▶ Slack incoming webhook (only if --slack-webhook is passed)
-budgets JSON ───┘
+identity map ───┤                                    ├─▶ Slack incoming webhook (only if --slack-webhook is passed)
+budgets JSON ───┤                                    └─▶ alert state JSON (only if --state-file is passed; read and rewritten)
+reference totals ┤ (optional, --reconcile)
+alert state JSON ┘ (optional, --state-file)
 ```
 
 **Properties relevant to security:**
@@ -200,7 +202,7 @@ budgets JSON ───┘
 | **Threat** | Claude Code spend billed through Amazon Bedrock is counted twice (CUR plus telemetry), or a wrong identity-map entry assigns spend to the wrong team |
 | **Impact** | Inflated totals, false budget alerts, incorrect chargeback |
 | **Likelihood** | Medium without controls |
-| **Mitigation** | (1) Claude Code cost is non-additive by default (`--claude-code-billing bedrock`) and excluded from totals, budgets, anomaly detection and the FOCUS export. A test proves the CUR total is unchanged when the Claude Code file is added. (2) Unmatched spend is reported as `(unattributed)` with its percentage, never redistributed. (3) `summary.json` reports how each dollar was matched (exact, session, user, role, unmapped). (4) Account-specific role and user ARNs match only their own account, and bare names never match IAM users or roles, so one key cannot capture another account's or another kind of principal's spend. (5) Credits, refunds and taxes (`line_item_line_item_type`) are reported separately and excluded from attribution, budgets and anomalies, so a credit cannot produce negative unattributed spend or hide an overrun. (6) Anomaly detection skips days without a full 7-day window of data, so missing data is not mistaken for zero spend. (7) Budget thresholds are compared after rounding so floating-point error cannot suppress an alert. (8) README instructs users to reconcile against the invoice before chargeback |
+| **Mitigation** | (1) Claude Code cost is non-additive by default (`--claude-code-billing bedrock`) and excluded from totals, budgets, anomaly detection and the FOCUS export. A test proves the CUR total is unchanged when the Claude Code file is added. (2) Unmatched spend is reported as `(unattributed)` with its percentage, never redistributed. (3) `summary.json` reports how each dollar was matched (exact, session, user, role, unmapped). (4) Account-specific role and user ARNs match only their own account, and bare names never match IAM users or roles, so one key cannot capture another account's or another kind of principal's spend. (5) Credits, refunds and taxes (`line_item_line_item_type`) are reported separately and excluded from attribution, budgets and anomalies, so a credit cannot produce negative unattributed spend or hide an overrun. (6) Anomaly detection skips days without a full 7-day window of data, so missing data is not mistaken for zero spend. (7) Budget thresholds are compared after rounding so floating-point error cannot suppress an alert. (8) README instructs users to reconcile against the invoice before chargeback. (9) (v2.1) Amounts in more than one currency, or a non-USD CUR combined with additive Claude Code cost, are rejected instead of summed; a missing currency column produces an "assumed USD" warning. (10) (v2.1) `--reconcile` compares the ingested rows with reference totals from a separate Amazon Athena query and lists every difference, so a truncated, edited or differently filtered export is visible in the report |
 | **Residual risk** | Low — the billing mode remains a user declaration |
 
 ### T12: Unintended enforcement
@@ -212,6 +214,28 @@ budgets JSON ───┘
 | **Impact** | Disruption of legitimate work based on lagging or misattributed data |
 | **Likelihood** | Low |
 | **Mitigation** | The toolkit only writes files and optionally posts one Slack message; it has no credentials and no API to block or throttle anything. README documents CUR lag and attribution limits so alerts are treated as signals, not enforcement |
+| **Residual risk** | Low |
+
+### T13: Tampered or stale alert state file (v2.1)
+
+| | |
+|---|---|
+| **Category** | Tampering / Repudiation |
+| **Threat** | The `--state-file` JSON is edited, corrupted, or shared between unrelated runs, so alerts are suppressed (marked as already posted), re-posted, or falsely reported as retracted |
+| **Impact** | A budget or anomaly alert is not posted to Slack, or a retraction is posted for a condition that still holds |
+| **Likelihood** | Low (the file lives with the reports, under the user's control) |
+| **Mitigation** | (1) The state file only affects Slack posting and the `new`/`previously_reported` label; every alert is always recomputed from the export and written to `alerts.jsonl` and the report, whatever the state says. (2) The file is validated on load (version, structure); anything else stops the run with an error instead of being partly trusted. (3) It is written atomically (temporary file in the same directory, then rename), so a crash leaves the previous file intact. (4) An alert is marked posted only after Slack accepts the message. (5) Alerts are only retracted when the current export's billed usage could have reproduced them (the date and its anomaly window are in the data, or the budget month is covered from its first day), so shrinking the export window does not produce false retractions; forecasts are never retracted, so a projection that moves around the budget is posted once, not repeatedly. (6) README tells users to keep the file with the reports and to delete it to start over |
+| **Residual risk** | Low — a user who can edit the state file can also edit the inputs |
+
+### T14: Untrusted reference totals file (v2.1)
+
+| | |
+|---|---|
+| **Category** | Tampering / Denial of Service |
+| **Threat** | The `--reconcile` CSV is malformed, oversized or edited to hide a discrepancy |
+| **Impact** | Misleading "match" status, or a crash |
+| **Likelihood** | Low |
+| **Mitigation** | (1) It is parsed with the same strict reader as the other inputs (UTF-8, required columns, finite numbers, `YYYY-MM` periods), and an empty file is rejected. (2) Its values are rendered with the same HTML escaping and character neutralization as other inputs. (3) Reconciliation is a consistency check between two queries on the same CUR table, documented as not an invoice reconciliation |
 | **Residual risk** | Low |
 
 ---
@@ -232,6 +256,8 @@ budgets JSON ───┘
 | Output encoding (v2 HTML report) | `html.escape` at every sink, no scripts, restrictive Content-Security-Policy | Implemented in `cost_governance/report.py`; unit tested |
 | CSV formula injection (v2) | Formula-prefix neutralization on free-text cells | Implemented in `cost_governance/focus.py`; unit tested |
 | Input validation (v2) | Required columns, strict number/date parsing, duplicate-key and budget checks | Implemented in `cost_governance/adapters.py`, `identity.py`, `guardrails.py`; unit tested |
+| Alert state integrity (v2.1) | Validated on load, atomic write, marked posted only after a successful post; alerts always recomputed | Implemented in `cost_governance/state.py`; unit tested |
+| Export reconciliation (v2.1) | Reference totals compared by billing period, line item type, account and currency | Implemented in `cost_governance/reconcile.py`; unit tested |
 | Egress restriction (v2) | Optional Slack webhook only, `https://hooks.slack.com` allowlist, URL never logged | Implemented in `cost_governance/alerts.py`; unit tested |
 | Least privilege (v2) | No AWS credentials, no AWS calls, no shell execution, no third-party packages | By design |
 | Output handling (v2) | Output folders git-ignored; sensitivity documented | `.gitignore`, README.md |

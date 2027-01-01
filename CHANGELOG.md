@@ -2,6 +2,25 @@
 
 All notable changes to this sample are documented here.
 
+## [2.1.0] - Unreleased
+
+Makes reviews trustworthy: a team can explain its spend, trust its budget alerts and resolve missing ownership without rebuilding the analysis each week.
+
+### Added
+- Cost basis and coverage: optional CUR columns `line_item_net_unblended_cost`, `line_item_usage_account_id`, `line_item_currency_code` and `billing_period` are read and kept. `--cost-basis unblended|net` chooses the amount used for attribution, budgets and alerts; the report's **Cost basis** table shows unblended and after-discount totals side by side.
+- Currency handling: amounts are labelled with the export currency; files with more than one currency are rejected; a missing currency column gives an "assumed USD" warning instead of a silent assumption.
+- `--reconcile FILE` with `examples/athena_reconcile_totals.sql`: compares the ingested rows with reference totals by billing period, line item type, account and currency, and lists every difference with what to check.
+- `--state-file FILE`: stable `alert_id` on every alert, `new`/`previously_reported` status, Slack posts only for alerts not yet posted, and retractions when a CUR revision means an alert no longer holds.
+- Freshness: "data through" (latest usage date) and "report generated" times on the report, in `summary.json` and in Slack; a warning lists teams with no usage rows on the latest data date. `SOURCE_DATE_EPOCH` fixes the generation time for reproducible output.
+- `unmapped_principals.csv` and a report table for unattributed spend: principal, account, amount, share and a suggested identity-map key and action (for example, the role ARN behind several sessions).
+- FOCUS export: `SubAccountId` and `x_NetUnblendedCost`; `BillingPeriodStart` from `billing_period` and `BillingCurrency` from the export.
+- `THREAT_MODEL.md`: T13 (alert state file) and T14 (reference totals file).
+
+### Changed
+- `examples/athena_bedrock_export.sql` exports the four optional columns above.
+- Budgets are in the export currency and on the chosen cost basis.
+- The synthetic demo includes account, currency, after-discount cost and billing period columns and a matching reference totals file; its other figures are unchanged.
+
 ## [2.0.0] - 2027-01-01
 
 Extends the Amazon Bedrock cost-attribution sample with developer, team and project attribution and budget guardrails for generative AI workloads on Amazon Bedrock, with optional Claude Code usage detail.

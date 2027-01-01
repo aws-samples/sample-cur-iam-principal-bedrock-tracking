@@ -5,7 +5,12 @@ bedrock billing mode is never double-counted. Custom columns use the FOCUS
 ``x_`` prefix.
 
 Column notes:
-  BillingPeriodStart  first day of the record's calendar month (UTC)
+  BillingPeriodStart  first day of the record's billing period (the CUR
+                      billing_period column if exported, else the usage month)
+  BilledCost          CUR line_item_unblended_cost, whatever --cost-basis is
+  BillingCurrency     CUR line_item_currency_code (USD if not exported)
+  SubAccountId        CUR line_item_usage_account_id, if exported
+  x_NetUnblendedCost  CUR line_item_net_unblended_cost, if exported
   ResourceId          the IAM principal / user ID (FOCUS has no principal
                       column; this is the attribution key)
   Tags                JSON object: team, project, developer, model (if known)
@@ -28,7 +33,7 @@ from .report import neutralize
 FOCUS_COLUMNS = [
     "BillingPeriodStart", "ProviderName", "ServiceName", "ResourceId", "Tags",
     "BilledCost", "BillingCurrency", "UsageQuantity", "UsageUnit", "x_UsageType",
-    "x_LineItemType",
+    "x_LineItemType", "SubAccountId", "x_NetUnblendedCost",
 ]
 
 PROVIDER_NAMES = {"aws": "AWS", "anthropic": "Anthropic"}
@@ -58,17 +63,21 @@ def focus_rows(records):
         if r.get("model"):
             tags["model"] = r["model"]
         yield {
-            "BillingPeriodStart": r["date"][:7] + "-01T00:00:00Z",
+            "BillingPeriodStart": (r.get("billing_period") or r["date"][:7]) + "-01T00:00:00Z",
             "ProviderName": PROVIDER_NAMES.get(r["provider"], r["provider"]),
             "ServiceName": r["service"],
             "ResourceId": safe_cell(r["principal_id"]),
             "Tags": json.dumps(tags, sort_keys=True),
-            "BilledCost": decimal_text(r["cost_usd"]),
-            "BillingCurrency": "USD",
+            "BilledCost": decimal_text(r["unblended_cost"] if r.get("unblended_cost") is not None
+                                       else r["cost_usd"]),
+            "BillingCurrency": r.get("currency") or "USD",
             "UsageQuantity": decimal_text(r["usage_amount"]),
             "UsageUnit": "Tokens" if r["source"] == "claude_code" else "",
             "x_UsageType": safe_cell(r["usage_type"]),
             "x_LineItemType": safe_cell(r.get("line_item_type", "")),
+            "SubAccountId": safe_cell(r.get("account_id") or ""),
+            "x_NetUnblendedCost": (decimal_text(r["net_cost"]) if r.get("net_cost") is not None
+                                   else ""),
         }
 
 
