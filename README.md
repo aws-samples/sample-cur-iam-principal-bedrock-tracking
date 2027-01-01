@@ -164,7 +164,7 @@ For more information, see the [AWS Shared Responsibility Model](https://aws.amaz
 
 ### Problem
 
-Engineering and finance leaders rolling out generative AI on Amazon Bedrock (AI coding assistants such as Claude Code, agents, chat applications and batch pipelines) need to answer "which developer, team or project spent what this week, and are we about to exceed the budget?" Spend arrives as an account-level total, split across IAM roles, shared keys and seats, and usually gets explained only after an overrun. The query above attributes Amazon Bedrock cost in the AWS Cost and Usage Report (CUR) to IAM principals. The toolkit reads a per-day export of the same data (from [`examples/athena_bedrock_export.sql`](./examples/athena_bedrock_export.sql), which adds the date and line item type columns the toolkit needs) and takes it the rest of the way to teams, projects and alerts. This covers all Amazon Bedrock spend in the CUR, whichever model or application generated it.
+Engineering and finance leaders rolling out generative AI on Amazon Bedrock (AI coding assistants such as Claude Code, agents, chat applications and batch pipelines) need to answer "which developer, team or project spent what this week, and are we about to exceed the budget?" Spend arrives as an account-level total, split across IAM roles, shared keys and seats, and usually gets explained only after an overrun. The query above attributes Amazon Bedrock cost in the AWS Cost and Usage Report (CUR) to IAM principals. The toolkit reads a per-day export of the same data (from [`examples/athena_bedrock_export.sql`](./examples/athena_bedrock_export.sql), which adds the date and line item type columns the toolkit needs) and takes it the rest of the way to teams, projects and alerts. This covers the Amazon Bedrock spend included in your export, whichever model or application generated it (see **Product codes** under Limitations).
 
 ### Architecture
 
@@ -195,7 +195,7 @@ The toolkit is a local command line tool (Python 3.9+, standard library only). I
 
 ### Setup (about 30 minutes once CUR data is delivering)
 
-The timings below assume a CUR 2.0 data export that includes IAM principal data is already delivering to Amazon S3 and is queryable in Amazon Athena. If not, create one first ([`manual_setup.md`](./manual_setup.md), Step 0) and allow up to 24 hours for the first delivery.
+The timings below assume a CUR 2.0 data export that includes IAM principal data, with **Hourly** or **Daily** time granularity, is already delivering to Amazon S3 and is queryable in Amazon Athena. Budget crossing dates and anomaly alerts need daily spend, which a monthly-granularity export can't provide. If you don't have an export yet, create one first ([`manual_setup.md`](./manual_setup.md), Step 0) and allow up to 24 hours for the first delivery.
 
 1. **Try the synthetic demo (1 minute).** From the repo root:
    ```bash
@@ -230,7 +230,7 @@ Run the tests with `python3 -m unittest discover -s tests -t .`
 
 Values are parsed strictly: costs must be finite numbers (blank, `NaN` and `inf` are rejected); dates must be `YYYY-MM-DD`, optionally followed by a time; a blank `line_item_usage_amount` counts as 0. Files must be UTF-8 (a byte-order mark is fine). Any error stops the run with the file and line number. The CUR is the source of truth for dollars. `line_item_usage_type` is kept verbatim as a reporting dimension; the toolkit does **not** derive model names or input/output tokens from it.
 
-**Optional tool usage detail: Claude Code (toolkit import format).** The CUR attributes spend to IAM principals but can't show which session or model choice inside a tool drove it. This optional import adds that detail; in this release it is exposed as `--claude-code`. This is the toolkit's own CSV contract, **not** a native Anthropic export. Produce it from your Claude Code telemetry or usage report:
+**Optional tool usage detail: Claude Code (toolkit import format).** The CUR attributes spend to IAM principals but doesn't carry the model and token figures a tool reports. This optional import adds cost by developer, team and model, total input and output tokens, and a session count; in this release it is exposed as `--claude-code`. This is the toolkit's own CSV contract, **not** a native Anthropic export. Produce it from your Claude Code telemetry or usage report:
 
 | Column | Required | Notes |
 |---|---|---|
@@ -243,8 +243,8 @@ Values are parsed strictly: costs must be finite numbers (blank, `NaN` and `inf`
 
 **Claude Code billing mode (`--claude-code-billing`), which prevents double counting:**
 
-- `bedrock` (default): Claude Code runs through Amazon Bedrock, so its spend is already in the CUR under the developer's IAM principal. Claude Code cost is shown in its own report section for developer, model and session breakdown and is **never** added to totals, budgets, anomaly detection or the FOCUS export.
-- `anthropic`: Claude Code is billed outside AWS (seats or API keys) and you declare the two sources disjoint. Only in this mode is Claude Code cost added to totals, and the report states that the sources were declared disjoint.
+- `bedrock` (default): Claude Code runs through Amazon Bedrock, so its spend is already in the CUR under the developer's IAM principal. Claude Code cost is shown in its own report section (cost by developer, team and model, total tokens, session count) and is **never** added to totals, budgets, anomaly detection or the FOCUS export.
+- `anthropic`: Claude Code is billed outside AWS (for example, direct API billing) and you declare the two sources disjoint. Only in this mode is Claude Code cost added to totals, and the report states that the sources were declared disjoint. `cost_usd` should then be the amount you are actually billed, from your provider's billing or usage report; cost estimated from telemetry may differ, and the toolkit does not allocate subscription or seat fees or reconcile against an invoice.
 
 <a id="identity-map"></a>**Identity map CSV.** Columns `principal_id,team,project` plus optional `developer`. Every row needs a `team`. Rows with a blank `principal_id` are ignored, and duplicate keys are rejected (including the same role ARN written with and without its path). Keys are matched case-insensitively, most specific first:
 
@@ -272,19 +272,21 @@ Spend that matches no key (shared roles, shared API keys, empty principals) is r
 
 Optional: `--slack-webhook https://hooks.slack.com/services/...` posts one summary message of the alerts. Only `https://hooks.slack.com/services/` (or `/triggers/`, `/workflows/`) URLs with no spaces or embedded credentials are accepted, and the URL is never printed, even in errors. Treat it as a secret: it may be stored in your shell history. Post only to a restricted channel, because the message names teams and their spend. Nothing is posted when there are no alerts.
 
-For scheduled runs (for example, daily from cron), add `--notify-since YYYY-MM-DD` so Slack only receives alerts dated on or after that day instead of every alert in the month again. The filter uses each alert's `alert_date`, which is a **data** date (the day a threshold was crossed, or the last day of data for forecasts), not the run date. Because CUR data arrives late, set it a few days before the previous run's data end date (`period.end` in `summary.json`), not to today; an alert may then be posted twice, but none is skipped. `alerts.jsonl` always contains every alert.
+For scheduled runs (for example, daily from cron), add `--notify-since YYYY-MM-DD` so Slack only receives alerts dated on or after that day instead of every alert in the month again. The filter uses each alert's `alert_date`, which is a **data** date (the day a threshold was crossed, or the last day of data for forecasts), not the run date. The date is inclusive. Because CUR data arrives late, set it a few days before the previous run's data end date (`period.end` in `summary.json`), not to today; overlapping windows mean an alert may be posted twice, but none is skipped. `alerts.jsonl` always contains every alert.
 
 ### Limitations
 
 - **CUR lag.** CUR data is typically updated within about 24 hours and can be revised until the billing period is finalized, so alerts trail real usage and figures for recent days can change. These are guardrails, not real-time enforcement.
 - **Shared keys and roles land in unattributed.** Attribution is only as good as the identity data. A shared role or API key without a per-developer session name can be mapped to a team at best, and stays `(unattributed)` if not mapped.
-- **Reconcile against the invoice for chargeback.** Figures are `line_item_unblended_cost` as exported. Credits, refunds, taxes and discounts are reported separately and not allocated to teams; amortized commitments are not modelled. Reconcile with your invoice before using them for chargeback.
+- **Reconcile against the invoice for chargeback.** Figures are `line_item_unblended_cost` as exported; the "net" billed total is usage plus exported adjustments, not an invoice-reconciled or after-discount amount (CUR 2.0 reports after-discount cost separately in `line_item_net_unblended_cost`). Credits, refunds, taxes and discounts are reported separately and not allocated to teams; amortized commitments are not modelled. Reconcile with your invoice before using them for chargeback.
 - **No model or token breakdown from the CUR.** By design, until a documented usage-type mapping exists. Model and token figures come only from the Claude Code file. `line_item_usage_amount` is passed through as exported; in a December 2026 check against a real CUR 2.0 export, token usage types reported it in thousands of tokens, so `UsageUnit` is left empty for CUR rows rather than guessed.
 - **Claude Code billing mode is your declaration.** The toolkit cannot detect whether the sources overlap; choose `bedrock` unless you know Claude Code is billed outside AWS.
-- **Anomaly baseline.** A day is evaluated only when it and the 7 days before it all appear in the input. So the first 7 days, and the 7 days after any gap in the data, are not evaluated; gaps are listed in the report. On days that are present, a team with no rows counts as $0.
+- **Anomaly baseline.** A day is evaluated only when the export has usage rows (for any team) on that day and on each of the 7 days before it. So the first 7 days, and the 7 days after any whole-day gap, are not evaluated; gaps are listed in the report. This detects whole-day gaps but cannot establish completeness for individual teams: on days that are present, a team with no rows counts as $0.
 - **Forecast is a linear run-rate.** Projected month-end spend extrapolates the latest month's spend so far evenly across the month; it does not model seasonality or planned work.
 - **Product codes.** The default filter keeps `AmazonBedrock` and `AmazonBedrockService`. If some of your Amazon Bedrock-related spend appears under another product code, it is skipped; check the skipped-codes table and the optional query at the end of `examples/athena_bedrock_export.sql`.
 - **Input size.** Records are held in memory. On a laptop, 500,000 rows (5,000 developers, 50 teams) took about 15 seconds and 250 MB of memory, measured on synthetic data. Keep the per-day aggregation in the example query; for very large organizations, run per billing period or per payer account.
+- **Static identity map.** Each principal maps to one team and project for the whole imported period. If people change teams, run the periods separately with the matching map.
+- **FOCUS export is a subset.** `focus_export.csv` contains a subset of FOCUS columns plus two `x_` columns; it is not a complete FOCUS dataset, so check the columns against the tool you load it into.
 - **Outputs contain identities.** Reports include IAM principal ARNs and developer identifiers (for example, emails). Store and share them with the same care as the CUR data.
 - **Example query not run in this repo's tests.** `examples/athena_bedrock_export.sql` follows the table definition in `manual_setup.md` and was run once against a real CUR 2.0 export (December 2026); the automated tests use synthetic CSVs with the same column names.
 
