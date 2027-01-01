@@ -13,7 +13,7 @@ Set these variables before running any commands below:
 ```bash
 export CUR_BUCKET="<your-cur-bucket>"
 export CUR_REGION="us-east-1"
-export CUR_DATA_PREFIX="curdata/curexport/data/"
+export CUR_DATA_PREFIX="curdata/curexport/curexport/data/"   # <path prefix>/<export name>/data/
 ```
 
 Validate your configuration before proceeding:
@@ -211,9 +211,9 @@ Before setting up Amazon Athena, you need an AWS Billing and Cost Management Dat
    - Set path prefix to `curdata/curexport`
 8. Click **Create**
 
-AWS Billing and Cost Management will deliver the first export within 24 hours. Files land at:
+AWS Billing and Cost Management will deliver the first export within 24 hours. Files land under the path prefix **plus the export name** (`curdata/curexport` + `curexport`):
 ```
-s3://$CUR_BUCKET/curdata/curexport/data/BILLING_PERIOD=YYYY-MM/
+s3://$CUR_BUCKET/curdata/curexport/curexport/data/BILLING_PERIOD=YYYY-MM/
 ```
 
 > If "Include caller identity (IAM principal) allocation data" is not checked, the `line_item_iam_principal` column will be empty for all rows and Amazon Bedrock-by-principal queries will return no results.
@@ -358,7 +358,7 @@ CREATE EXTERNAL TABLE cur_database.curexport (
 PARTITIONED BY (billing_period STRING)
 STORED AS PARQUET
 -- Replace <BUCKET> and <REGION> with your actual values before running
-LOCATION 's3://<BUCKET>/curdata/curexport/data/'
+LOCATION 's3://<BUCKET>/curdata/curexport/curexport/data/'
 TBLPROPERTIES (
   'projection.enabled'                      = 'true',
   'projection.billing_period.type'          = 'date',
@@ -366,7 +366,7 @@ TBLPROPERTIES (
   'projection.billing_period.range'         = '2026-04,NOW',
   'projection.billing_period.interval'      = '1',
   'projection.billing_period.interval.unit' = 'MONTHS',
-  'storage.location.template'               = 's3://<BUCKET>/curdata/curexport/data/BILLING_PERIOD=${billing_period}/'
+  'storage.location.template'               = 's3://<BUCKET>/curdata/curexport/curexport/data/BILLING_PERIOD=${billing_period}/'
 )
 ```
 
@@ -389,7 +389,7 @@ GROUP BY billing_period
 SELECT
     line_item_iam_principal,
     line_item_usage_type,
-    SUM(line_item_usage_amount) AS total_tokens,
+    SUM(line_item_usage_amount) AS total_usage_amount,
     SUM(line_item_unblended_cost) AS total_cost
 FROM cur_database.curexport
 WHERE billing_period = DATE_FORMAT(CURRENT_DATE, '%Y-%m')
