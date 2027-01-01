@@ -2,7 +2,7 @@
 
 All notable changes to this sample are documented here.
 
-## [2.1.0] - Unreleased
+## [2.1.0] - 2027-01-01
 
 Makes reviews trustworthy: a team can explain its spend, trust its budget alerts and resolve missing ownership without rebuilding the analysis each week.
 
