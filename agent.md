@@ -228,14 +228,15 @@ Only if the user asks for team/project attribution, Claude Code usage, or budget
    ```bash
    aws s3 cp s3://$CUR_BUCKET/athena-results/$QID.csv ~/cost-governance-inputs/bedrock_export.csv
    ```
-2. Ask the user for an identity map (`principal_id,team,project[,developer]`) and a budgets file (`{"team": monthly_budget_usd}`). Do not invent team assignments. Keep these files outside the repository; they contain identities.
+   Optionally run `examples/athena_reconcile_totals.sql` (read-only) with the same billing periods and download it as `reference_totals.csv`.
+2. Ask the user for an identity map (`principal_id,team,project[,developer]`) and a budgets file (`{"team": monthly_budget}`, in the export currency). Do not invent team assignments. Keep these files outside the repository; they contain identities.
 3. If the user has Claude Code usage, ask whether Claude Code is billed through Amazon Bedrock (`--claude-code-billing bedrock`, the default) or outside AWS (`anthropic`). If unsure, use `bedrock`.
 4. Run:
    ```bash
    python3 -m cost_governance report --cur <export.csv> --identity-map <map.csv> --budgets <budgets.json> --out output
    ```
-   If the user has a Claude Code usage CSV in the toolkit format (see README), add `--claude-code <file.csv> --claude-code-billing <bedrock|anthropic>`. Exit code 2 means an input error; show the message to the user. Do not pass `--slack-webhook` unless the user supplies the URL.
-5. Summarize billed spend, attributed and unattributed %, and alerts. Remind the user that outputs contain IAM principals and developer identities.
+   Add `--reconcile reference_totals.csv` if you ran the reference query. For a recurring run, add `--state-file output/alert_state.json` so alerts are posted once. If the user has a Claude Code usage CSV in the toolkit format (see README), add `--claude-code <file.csv> --claude-code-billing <bedrock|anthropic>`. Exit code 2 means an input error; show the message to the user. Do not pass `--slack-webhook` unless the user supplies the URL.
+5. Summarize the data-through date, billed spend (and after-discount total if shown), attributed and unattributed %, the reconciliation status, and alerts. Point the user to `output/unmapped_principals.csv` for unattributed spend; do not fill in teams yourself. Remind the user that outputs contain IAM principals and developer identities.
 
 The toolkit only reports and alerts; never use its output to block or throttle workloads.
 

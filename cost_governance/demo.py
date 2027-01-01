@@ -8,6 +8,10 @@
   * IAM principals in three ARN shapes (SSO assumed-role sessions, an IAM
     user, an IAM role) to exercise identity mapping
   * a Claude Code usage file billed through Amazon Bedrock (non-additive)
+  * account, currency (USD) and billing-period columns, and an after-discount
+    cost column set to a flat, invented 5% below unblended cost on usage rows
+  * reference totals (as the reconciliation query would return them) so the
+    demo report shows a reconciliation section
 
 Everything here is invented. Account 111122223333 is the AWS documentation
 placeholder account; emails use the reserved example.com domain. Usage-type
@@ -18,6 +22,7 @@ import csv
 import json
 import os
 import random
+from collections import defaultdict
 from datetime import date, timedelta
 
 ACCOUNT = "111122223333"
@@ -27,6 +32,8 @@ DAYS = 60
 SPIKE_OFFSETS = (38, 39, 40)  # 2026-11-08 .. 2026-11-10
 SPIKE_MULTIPLIER = 6.0
 SEED = 20261001
+NET_FACTOR = 0.95  # invented after-discount ratio for usage rows
+KEEP_CODES = ("AmazonBedrock", "AmazonBedrockService")
 
 TEAMS = {
     "platform": {"project": "agent-infra", "devs": 9},
@@ -70,6 +77,7 @@ def generate(out_dir, seed=SEED):
         "claude_code": os.path.join(out_dir, "synthetic_claude_code_usage.csv"),
         "identity_map": os.path.join(out_dir, "synthetic_identity_map.csv"),
         "budgets": os.path.join(out_dir, "synthetic_budgets.json"),
+        "reference": os.path.join(out_dir, "synthetic_reference_totals.csv"),
     }
 
     with open(os.path.join(out_dir, "README.txt"), "w", encoding="utf-8") as fh:
@@ -123,13 +131,35 @@ def generate(out_dir, seed=SEED):
     cur_rows.append([(START + timedelta(days=30)).isoformat() + " 00:00:00.000",
                      "SYNTHETIC-STORAGE", SHARED_ROLE, 1, 3.5, "AmazonS3", "Usage"])
 
+    # Account, currency, after-discount cost and billing period, derived
+    # deterministically (no extra random draws, so the figures above are unchanged).
+    full_rows = []
+    for row in cur_rows:
+        cost, line_type = row[4], row[6]
+        net = round(cost * NET_FACTOR, 6) if line_type == "Usage" else cost
+        full_rows.append(row + [ACCOUNT, "USD", net, row[0][:7]])
     with open(paths["cur"], "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
         w.writerow(["line_item_usage_start_date", "line_item_usage_type",
                     "line_item_iam_principal", "line_item_usage_amount",
                     "line_item_unblended_cost", "line_item_product_code",
-                    "line_item_line_item_type"])
-        w.writerows(cur_rows)
+                    "line_item_line_item_type", "line_item_usage_account_id",
+                    "line_item_currency_code", "line_item_net_unblended_cost",
+                    "billing_period"])
+        w.writerows(full_rows)
+
+    totals = defaultdict(lambda: [0.0, 0.0])
+    for row in full_rows:
+        if row[5] in KEEP_CODES:
+            t = totals[(row[10], row[7], row[8], row[6])]
+            t[0] += row[4]
+            t[1] += row[9]
+    with open(paths["reference"], "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["billing_period", "line_item_usage_account_id", "line_item_currency_code",
+                    "line_item_line_item_type", "unblended_cost", "net_unblended_cost"])
+        for k in sorted(totals):
+            w.writerow(list(k) + ["%.6f" % totals[k][0], "%.6f" % totals[k][1]])
 
     with open(paths["claude_code"], "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)

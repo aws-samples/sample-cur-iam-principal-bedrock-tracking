@@ -16,12 +16,10 @@ SHARED = "arn:aws:sts::%s:assumed-role/SharedRole/job-7" % ACCT
 
 
 def _map(rows):
-    tmp = tempfile.TemporaryDirectory()
-    path = write_csv(os.path.join(tmp.name, "m.csv"),
-                     ["principal_id", "team", "project", "developer"], rows)
-    mapping = load_identity_map(path)
-    tmp.cleanup()
-    return mapping
+    with tempfile.TemporaryDirectory() as tmp:
+        path = write_csv(os.path.join(tmp, "m.csv"),
+                         ["principal_id", "team", "project", "developer"], rows)
+        return load_identity_map(path)
 
 
 class ParsePrincipalTest(unittest.TestCase):

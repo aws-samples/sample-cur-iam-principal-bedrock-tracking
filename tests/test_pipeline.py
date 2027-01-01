@@ -24,6 +24,9 @@ class DemoPipelineTest(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.out = os.path.join(cls.tmp.name, "demo")
+        # Fixed "report generated" time so two demo runs are byte-identical.
+        cls.env = mock.patch.dict(os.environ, {"SOURCE_DATE_EPOCH": "1798761600"})
+        cls.env.start()
         # The demo must never touch the network.
         with mock.patch("urllib.request.urlopen", side_effect=AssertionError("network call")):
             cls.code, cls.stdout, _ = _quiet(main, ["demo", "--out", cls.out])
@@ -34,6 +37,7 @@ class DemoPipelineTest(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        cls.env.stop()
         cls.tmp.cleanup()
 
     def test_one_command_succeeds_and_writes_outputs(self):

@@ -5,7 +5,10 @@ All checks use billed usage only (additive records that are not credits,
 refunds or taxes), so Claude Code telemetry in bedrock billing mode never
 double-counts and a credit cannot mask or create an alert.
 
-Every alert carries ``alert_date``: the date the condition was first met.
+Every alert carries ``alert_date`` (the date the condition was first met) and
+``alert_id``, a stable key for the condition (for example
+``budget:platform:2026-11:80``) that stays the same across reruns, so a state
+file can tell new alerts from ones already reported.
 """
 import calendar
 import json
@@ -22,8 +25,16 @@ ANOMALY_MIN_USD = 25.0
 ANOMALY_WINDOW_DAYS = 7
 
 
+def money(value, currency="USD"):
+    """Plain-text amount: "$1234.50" for USD, otherwise "EUR 1234.50"."""
+    sign = "-" if value < 0 else ""
+    if currency == "USD":
+        return "%s$%.2f" % (sign, abs(value))
+    return "%s %s%.2f" % (currency, sign, abs(value))
+
+
 def load_budgets(path):
-    """Budgets JSON: {"team": monthly_budget_usd, ...}."""
+    """Budgets JSON: {"team": monthly_budget, ...}, in the export's currency."""
     if not path:
         return {}
     try:
@@ -77,7 +88,7 @@ def data_gaps(records):
     return gaps
 
 
-def evaluate_budgets(records, budgets):
+def evaluate_budgets(records, budgets, currency="USD"):
     """One alert per (team, calendar month, threshold crossed), with the crossing date."""
     alerts = []
     by_team_month = defaultdict(list)
@@ -99,6 +110,7 @@ def evaluate_budgets(records, budgets):
         for t in BUDGET_THRESHOLDS:
             if t in crossed:
                 alerts.append({
+                    "alert_id": "budget:%s:%s:%d" % (team, month, t),
                     "type": "budget",
                     "severity": SEVERITY[t],
                     "team": team,
@@ -110,8 +122,9 @@ def evaluate_budgets(records, budgets):
                     "budget_usd": round(budget, 2),
                     "pct_of_budget": round(100.0 * month_total / budget, 1),
                     "message": "%s reached %d%% of its %s monthly budget on %s "
-                               "($%.2f of $%.2f at end of data)"
-                               % (team, t, month, crossed[t], month_total, budget),
+                               "(%s of %s at end of data)"
+                               % (team, t, month, crossed[t], money(month_total, currency),
+                                  money(budget, currency)),
                 })
     return alerts
 
@@ -157,7 +170,7 @@ def budget_status(records, budgets):
     return rows
 
 
-def evaluate_forecast(records, budgets):
+def evaluate_forecast(records, budgets, currency="USD"):
     """Warn when a team's linear run-rate projects past 100% of this month's budget
     before it has actually crossed it."""
     proj = _month_projection(records)
@@ -171,6 +184,7 @@ def evaluate_forecast(records, budgets):
         spend, budget, projected = row["spend_usd"], row["budget_usd"], row["projected_month_end_usd"]
         if _pct_of(spend, budget) < 100 and projected is not None and projected > budget:
             alerts.append({
+                "alert_id": "forecast:%s:%s" % (row["team"], month),
                 "type": "forecast",
                 "severity": "warning",
                 "team": row["team"],
@@ -180,15 +194,16 @@ def evaluate_forecast(records, budgets):
                 "month_spend_usd": spend,
                 "projected_month_end_usd": projected,
                 "budget_usd": budget,
-                "message": "%s is on pace for $%.2f in %s, %.0f%% of its $%.2f budget "
+                "message": "%s is on pace for %s in %s, %.0f%% of its %s budget "
                            "(linear projection from %d of %d days)"
-                           % (row["team"], projected, month, 100.0 * projected / budget,
-                              budget, elapsed, days_in_month),
+                           % (row["team"], money(projected, currency), month,
+                              100.0 * projected / budget, money(budget, currency),
+                              elapsed, days_in_month),
             })
     return alerts
 
 
-def evaluate_anomalies(records):
+def evaluate_anomalies(records, currency="USD"):
     """Flag a team-day whose spend exceeds 2x the trailing 7-day average and $25.
 
     The trailing window is the 7 calendar days before the day. A day is
@@ -216,6 +231,7 @@ def evaluate_anomalies(records):
             baseline = max(avg, 0.0)
             if spend > ANOMALY_MULTIPLE * baseline and spend > ANOMALY_MIN_USD:
                 alerts.append({
+                    "alert_id": "anomaly:%s:%s" % (team, day_iso),
                     "type": "anomaly",
                     "severity": "warning",
                     "team": team,
@@ -224,15 +240,17 @@ def evaluate_anomalies(records):
                     "spend_usd": round(spend, 2),
                     "trailing_7d_avg_usd": round(avg, 2),
                     "multiple": round(spend / baseline, 1) if baseline else None,
-                    "message": ("%s spent $%.2f on %s, %.1fx the trailing 7-day average of $%.2f"
-                                % (team, spend, day_iso, spend / baseline, avg)) if baseline else
-                               ("%s spent $%.2f on %s with no spend in the previous 7 days"
-                                % (team, spend, day_iso)),
+                    "message": ("%s spent %s on %s, %.1fx the trailing 7-day average of %s"
+                                % (team, money(spend, currency), day_iso, spend / baseline,
+                                   money(avg, currency))) if baseline else
+                               ("%s spent %s on %s with no spend in the previous 7 days"
+                                % (team, money(spend, currency), day_iso)),
                 })
     alerts.sort(key=lambda a: (a["team"], a["date"]))
     return alerts
 
 
-def evaluate(records, budgets):
-    return (evaluate_budgets(records, budgets) + evaluate_forecast(records, budgets)
-            + evaluate_anomalies(records))
+def evaluate(records, budgets, currency="USD"):
+    return (evaluate_budgets(records, budgets, currency)
+            + evaluate_forecast(records, budgets, currency)
+            + evaluate_anomalies(records, currency))

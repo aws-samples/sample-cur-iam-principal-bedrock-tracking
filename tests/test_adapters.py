@@ -9,8 +9,11 @@ from tests.helpers import CC_SAMPLE, CUR_HEADER, CUR_SAMPLE, write_csv
 class CurAdapterTest(unittest.TestCase):
     def test_reads_documented_cur_columns(self):
         records, stats = read_cur_csv(CUR_SAMPLE)
-        self.assertEqual(stats, {"rows_read": 6, "rows_skipped_not_bedrock": 1,
-                                 "skipped_product_codes": {"AmazonS3": {"rows": 1, "cost_usd": 9.99}}})
+        self.assertEqual({k: stats[k] for k in ("rows_read", "rows_skipped_not_bedrock",
+                                                "skipped_product_codes")},
+                         {"rows_read": 6, "rows_skipped_not_bedrock": 1,
+                          "skipped_product_codes": {"AmazonS3": {"rows": 1, "cost_usd": 9.99}}})
+        self.assertEqual(stats["cost_basis"], "unblended")
         self.assertEqual(len(records), 5)
         first = records[0]
         self.assertEqual(first["date"], "2026-11-01")  # Athena timestamp truncated to date

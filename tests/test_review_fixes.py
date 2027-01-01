@@ -1,5 +1,6 @@
 """Regression tests for issues found in the v2 pre-publication review. Synthetic data only."""
 import contextlib
+import csv
 import http.client
 import io
 import json
@@ -137,10 +138,10 @@ class CreditsTest(TmpCase):
             ["2026-11-01", "U", SSO, "1", "100", "AmazonBedrock", "Usage"],
             ["2026-11-01", "U", "", "0", "-40", "AmazonBedrock", "Credit"]])
         s, _, out = run_pipeline(cur=path, out=self.tmp)
-        with open(out["focus_export.csv"]) as fh:
-            rows = fh.read().splitlines()[1:]
+        with open(out["focus_export.csv"], newline="") as fh:
+            rows = list(csv.DictReader(fh))
         self.assertEqual(len(rows), 2)
-        self.assertTrue(rows[1].endswith(",Credit"))
+        self.assertEqual(rows[1]["x_LineItemType"], "Credit")
 
     def test_untyped_negative_rows_are_adjustments_and_warned(self):
         path = write_csv(self.path("c.csv"), CUR_HEADER,
