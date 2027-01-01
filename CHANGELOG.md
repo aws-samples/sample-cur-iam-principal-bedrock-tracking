@@ -2,7 +2,7 @@
 
 All notable changes to this sample are documented here.
 
-## [2.1.1] - Unreleased
+## [2.1.1] - 2027-01-01
 
 ### Changed
 - HTML report: the "Unattributed spend: what to map" table puts each suggested action on its own full-width row below the principal, and long ARNs wrap instead of squeezing the other columns. Report layout only; no change to calculations or other outputs.
