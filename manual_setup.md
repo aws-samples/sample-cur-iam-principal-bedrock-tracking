@@ -72,21 +72,35 @@ aws s3api put-bucket-encryption \
 
 **Enforce TLS-only access (deny non-HTTPS requests):**
 ```bash
-aws s3api put-bucket-policy --bucket $CUR_BUCKET --region $CUR_REGION --policy '{
-  "Version": "2012-10-17",
-  "Statement": [{
-    "Sid": "DenyInsecureTransport",
-    "Effect": "Deny",
-    "Principal": "*",
-    "Action": "s3:*",
-    "Resource": [
-      "arn:aws:s3:::'"$CUR_BUCKET"'/*",
-      "arn:aws:s3:::'"$CUR_BUCKET"'"
-    ],
-    "Condition": {"Bool": {"aws:SecureTransport": "false"}}
-  }]
-}'
+# A bucket has one policy and put-bucket-policy replaces it, so merge into the
+# existing one. Runs in a subshell: an error stops it without closing your shell.
+(
+set -euo pipefail
+if ! current=$(aws s3api get-bucket-policy --bucket "$CUR_BUCKET" --region "$CUR_REGION" \
+    --query Policy --output text 2>&1); then
+  case "$current" in
+    *NoSuchBucketPolicy*) current='{"Version":"2012-10-17","Statement":[]}' ;;
+    *) echo "$current" >&2; exit 1 ;;
+  esac
+fi
+merged=$(printf '%s' "$current" | python3 -c '
+import json, os, sys
+policy = json.load(sys.stdin)
+arn = "arn:aws:s3:::" + os.environ["CUR_BUCKET"]
+deny = {"Sid": "DenyInsecureTransport", "Effect": "Deny", "Principal": "*",
+        "Action": "s3:*", "Resource": [arn + "/*", arn],
+        "Condition": {"Bool": {"aws:SecureTransport": "false"}}}
+statements = policy["Statement"]
+if isinstance(statements, dict):
+    statements = [statements]
+policy["Statement"] = [s for s in statements if s.get("Sid") != deny["Sid"]] + [deny]
+print(json.dumps(policy))
+')
+aws s3api put-bucket-policy --bucket "$CUR_BUCKET" --region "$CUR_REGION" --policy "$merged"
+)
 ```
+
+If you ran an earlier version of this command, check that the bucket policy still allows Data Exports to write ([required policy](https://docs.aws.amazon.com/cur/latest/userguide/dataexports-s3-bucket.html)).
 
 **Enable Amazon S3 access logging:**
 ```bash
