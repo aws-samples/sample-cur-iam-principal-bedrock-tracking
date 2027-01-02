@@ -18,6 +18,7 @@ Reference CSV columns (names as produced by the example query):
 """
 import math
 from collections import defaultdict
+from contextlib import closing
 
 from .adapters import InputError, _check_columns, _parse_float, _parse_period, read_csv_rows
 
@@ -32,29 +33,29 @@ def _close(a, b):
 
 
 def load_reference(path):
-    rows = read_csv_rows(path)
-    _, _, fieldnames = next(rows)
-    _check_columns(path, fieldnames, REFERENCE_REQUIRED)
-    dims = [(col, field) for col, field in _OPTIONAL_DIMS if col in fieldnames]
-    has_net = "net_unblended_cost" in fieldnames
-    out = []
-    for line, row, _ in rows:
-        net_raw = (row.get("net_unblended_cost") or "").strip() if has_net else ""
-        out.append({
-            "billing_period": _parse_period(row["billing_period"], path, line, "billing_period"),
-            "line_item_type": (row["line_item_line_item_type"] or "").strip(),
-            "dims": {field: (row.get(col) or "").strip().upper() if field == "currency"
-                     else (row.get(col) or "").strip() for col, field in dims},
-            "unblended": _parse_float(row["unblended_cost"], path, line, "unblended_cost",
-                                      required=True),
-            "net": (_parse_float(net_raw, path, line, "net_unblended_cost", required=True)
-                    if net_raw else None),
-        })
-    if not out:
-        raise InputError("%s: reference totals file has no rows" % path)
-    # A blank after-discount total (NULL in Athena) means net cannot be compared.
-    has_net = has_net and all(r["net"] is not None for r in out)
-    return {"rows": out, "dims": [field for _, field in dims], "has_net": has_net}
+    with closing(read_csv_rows(path)) as rows:
+        _, _, fieldnames = next(rows)
+        _check_columns(path, fieldnames, REFERENCE_REQUIRED)
+        dims = [(col, field) for col, field in _OPTIONAL_DIMS if col in fieldnames]
+        has_net = "net_unblended_cost" in fieldnames
+        out = []
+        for line, row, _ in rows:
+            net_raw = (row.get("net_unblended_cost") or "").strip() if has_net else ""
+            out.append({
+                "billing_period": _parse_period(row["billing_period"], path, line, "billing_period"),
+                "line_item_type": (row["line_item_line_item_type"] or "").strip(),
+                "dims": {field: (row.get(col) or "").strip().upper() if field == "currency"
+                         else (row.get(col) or "").strip() for col, field in dims},
+                "unblended": _parse_float(row["unblended_cost"], path, line, "unblended_cost",
+                                          required=True),
+                "net": (_parse_float(net_raw, path, line, "net_unblended_cost", required=True)
+                        if net_raw else None),
+            })
+        if not out:
+            raise InputError("%s: reference totals file has no rows" % path)
+        # A blank after-discount total (NULL in Athena) means net cannot be compared.
+        has_net = has_net and all(r["net"] is not None for r in out)
+        return {"rows": out, "dims": [field for _, field in dims], "has_net": has_net}
 
 
 def reconcile(records, reference, export_columns):

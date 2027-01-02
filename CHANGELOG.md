@@ -2,6 +2,11 @@
 
 All notable changes to this sample are documented here.
 
+## [Unreleased]
+
+### Fixed
+- `manual_setup.md`: the TLS-only step now merges into the existing bucket policy instead of replacing it, which removed the statement that lets Data Exports write.
+
 ## [2.1.1] - 2027-01-01
 
 ### Changed

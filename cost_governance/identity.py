@@ -20,6 +20,8 @@ key meant for an IAM user can never capture a role session with the same
 name. Anything unmatched lands in team "(unattributed)" — it is never
 silently spread across teams.
 """
+from contextlib import closing
+
 from .adapters import InputError, read_csv_rows
 
 UNATTRIBUTED = "(unattributed)"
@@ -103,26 +105,26 @@ def load_identity_map(path):
     mapping = {}
     if not path:
         return mapping
-    rows = read_csv_rows(path)
-    _, _, fieldnames = next(rows)
-    missing = [c for c in ("principal_id", "team", "project") if c not in (fieldnames or [])]
-    if missing:
-        raise InputError("%s: missing required column(s): %s" % (path, ", ".join(missing)))
-    for line, row, _ in rows:
-        key = (row.get("principal_id") or "").strip()
-        if not key:
-            continue
-        if not (row.get("team") or "").strip():
-            raise InputError("%s:%d: team is required for principal_id %r" % (path, line, key))
-        norm = normalize_key(key)
-        if norm in mapping:
-            raise InputError("%s:%d: duplicate principal_id %r" % (path, line, key))
-        mapping[norm] = {
-            "team": (row.get("team") or "").strip(),
-            "project": (row.get("project") or "").strip(),
-            "developer": (row.get("developer") or "").strip(),
-        }
-    return mapping
+    with closing(read_csv_rows(path)) as rows:
+        _, _, fieldnames = next(rows)
+        missing = [c for c in ("principal_id", "team", "project") if c not in (fieldnames or [])]
+        if missing:
+            raise InputError("%s: missing required column(s): %s" % (path, ", ".join(missing)))
+        for line, row, _ in rows:
+            key = (row.get("principal_id") or "").strip()
+            if not key:
+                continue
+            if not (row.get("team") or "").strip():
+                raise InputError("%s:%d: team is required for principal_id %r" % (path, line, key))
+            norm = normalize_key(key)
+            if norm in mapping:
+                raise InputError("%s:%d: duplicate principal_id %r" % (path, line, key))
+            mapping[norm] = {
+                "team": (row.get("team") or "").strip(),
+                "project": (row.get("project") or "").strip(),
+                "developer": (row.get("developer") or "").strip(),
+            }
+        return mapping
 
 
 def resolve(principal_id, identity_map):

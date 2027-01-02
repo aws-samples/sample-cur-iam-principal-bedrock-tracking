@@ -39,6 +39,7 @@ import math
 import re
 from sys import intern
 from collections import defaultdict
+from contextlib import closing
 from datetime import date
 
 # Repeated values (dates, principals, usage types) are interned so a large
@@ -240,81 +241,81 @@ def read_cur_csv(path, extra_product_codes=(), cost_basis="unblended"):
     records = []
     skipped = defaultdict(lambda: {"rows": 0, "cost_usd": 0.0})
     stats = {"rows_read": 0, "rows_skipped_not_bedrock": 0}
-    rows = read_csv_rows(path)
-    _, _, fieldnames = next(rows)
-    _check_columns(path, fieldnames, CUR_REQUIRED)
-    has_product_code = "line_item_product_code" in fieldnames
-    has_net = "line_item_net_unblended_cost" in fieldnames
-    has_currency = "line_item_currency_code" in fieldnames
-    has_account = "line_item_usage_account_id" in fieldnames
-    has_period = "billing_period" in fieldnames
-    if cost_basis == "net" and not has_net:
-        raise InputError("%s: --cost-basis net needs the line_item_net_unblended_cost column "
-                         "(see examples/athena_bedrock_export.sql)" % path)
-    stats["columns"] = {"net_unblended_cost": has_net, "currency_code": has_currency,
-                        "usage_account_id": has_account, "billing_period": has_period,
-                        "line_item_type": "line_item_line_item_type" in fieldnames}
-    stats["cost_basis"] = cost_basis
-    stats["rows_without_net_cost"] = 0
-    for line, row, _ in rows:
-        stats["rows_read"] += 1
-        cost = _parse_float(row["line_item_unblended_cost"], path, line,
-                            "line_item_unblended_cost", required=True)
-        code = (row.get("line_item_product_code") or "").strip()
-        if has_product_code and code not in keep_codes:
-            stats["rows_skipped_not_bedrock"] += 1
-            skipped[code or "(empty)"]["rows"] += 1
-            skipped[code or "(empty)"]["cost_usd"] += cost
-            continue
-        net = None
-        if has_net:
-            if (row["line_item_net_unblended_cost"] or "").strip():
-                net = _parse_float(row["line_item_net_unblended_cost"], path, line,
-                                   "line_item_net_unblended_cost", required=True)
-            elif cost_basis == "net":
-                raise InputError("%s: column line_item_net_unblended_cost: empty value, so "
-                                 "--cost-basis net cannot be used for this export"
-                                 % _where(path, line))
-            else:
-                stats["rows_without_net_cost"] += 1
-        line_item_type = (row.get("line_item_line_item_type") or "").strip()
-        is_usage = is_usage_line_item_type(line_item_type)
-        if not line_item_type and cost < 0:
-            # Usage is never negative: without the type column, a negative row is
-            # a credit or refund and must not reduce any team's or the
-            # unattributed share.
-            is_usage, line_item_type = False, NEGATIVE_UNTYPED
-        usage_date = _parse_date(row["line_item_usage_start_date"], path, line,
-                                 "line_item_usage_start_date")
-        records.append(Record(**{
-            "date": usage_date,
-            "provider": "aws",
-            "service": "Amazon Bedrock",
-            "source": "cur",
-            "usage_type": intern((row["line_item_usage_type"] or "").strip()),
-            "line_item_type": intern(line_item_type),
-            "is_usage": is_usage,
-            "principal_id": intern((row["line_item_iam_principal"] or "").strip()),
-            "usage_amount": _parse_float(row["line_item_usage_amount"], path, line,
-                                         "line_item_usage_amount", required=False),
-            "cost_usd": net if cost_basis == "net" else cost,
-            "unblended_cost": cost,
-            "net_cost": net,
-            "account_id": intern((row.get("line_item_usage_account_id") or "").strip()),
-            "currency": _parse_currency(row["line_item_currency_code"], path, line)
-                        if has_currency else "",
-            "billing_period": _parse_period(row["billing_period"], path, line, "billing_period")
-                              if has_period else intern(usage_date[:7]),
-            "model": "",
-            "input_tokens": None,
-            "output_tokens": None,
-            "session_id": "",
-            "cost_additive": True,
-        }))
-    stats["skipped_product_codes"] = {
-        k: {"rows": v["rows"], "cost_usd": round(v["cost_usd"], 2)}
-        for k, v in sorted(skipped.items())}
-    return records, stats
+    with closing(read_csv_rows(path)) as rows:
+        _, _, fieldnames = next(rows)
+        _check_columns(path, fieldnames, CUR_REQUIRED)
+        has_product_code = "line_item_product_code" in fieldnames
+        has_net = "line_item_net_unblended_cost" in fieldnames
+        has_currency = "line_item_currency_code" in fieldnames
+        has_account = "line_item_usage_account_id" in fieldnames
+        has_period = "billing_period" in fieldnames
+        if cost_basis == "net" and not has_net:
+            raise InputError("%s: --cost-basis net needs the line_item_net_unblended_cost column "
+                             "(see examples/athena_bedrock_export.sql)" % path)
+        stats["columns"] = {"net_unblended_cost": has_net, "currency_code": has_currency,
+                            "usage_account_id": has_account, "billing_period": has_period,
+                            "line_item_type": "line_item_line_item_type" in fieldnames}
+        stats["cost_basis"] = cost_basis
+        stats["rows_without_net_cost"] = 0
+        for line, row, _ in rows:
+            stats["rows_read"] += 1
+            cost = _parse_float(row["line_item_unblended_cost"], path, line,
+                                "line_item_unblended_cost", required=True)
+            code = (row.get("line_item_product_code") or "").strip()
+            if has_product_code and code not in keep_codes:
+                stats["rows_skipped_not_bedrock"] += 1
+                skipped[code or "(empty)"]["rows"] += 1
+                skipped[code or "(empty)"]["cost_usd"] += cost
+                continue
+            net = None
+            if has_net:
+                if (row["line_item_net_unblended_cost"] or "").strip():
+                    net = _parse_float(row["line_item_net_unblended_cost"], path, line,
+                                       "line_item_net_unblended_cost", required=True)
+                elif cost_basis == "net":
+                    raise InputError("%s: column line_item_net_unblended_cost: empty value, so "
+                                     "--cost-basis net cannot be used for this export"
+                                     % _where(path, line))
+                else:
+                    stats["rows_without_net_cost"] += 1
+            line_item_type = (row.get("line_item_line_item_type") or "").strip()
+            is_usage = is_usage_line_item_type(line_item_type)
+            if not line_item_type and cost < 0:
+                # Usage is never negative: without the type column, a negative row is
+                # a credit or refund and must not reduce any team's or the
+                # unattributed share.
+                is_usage, line_item_type = False, NEGATIVE_UNTYPED
+            usage_date = _parse_date(row["line_item_usage_start_date"], path, line,
+                                     "line_item_usage_start_date")
+            records.append(Record(**{
+                "date": usage_date,
+                "provider": "aws",
+                "service": "Amazon Bedrock",
+                "source": "cur",
+                "usage_type": intern((row["line_item_usage_type"] or "").strip()),
+                "line_item_type": intern(line_item_type),
+                "is_usage": is_usage,
+                "principal_id": intern((row["line_item_iam_principal"] or "").strip()),
+                "usage_amount": _parse_float(row["line_item_usage_amount"], path, line,
+                                             "line_item_usage_amount", required=False),
+                "cost_usd": net if cost_basis == "net" else cost,
+                "unblended_cost": cost,
+                "net_cost": net,
+                "account_id": intern((row.get("line_item_usage_account_id") or "").strip()),
+                "currency": _parse_currency(row["line_item_currency_code"], path, line)
+                            if has_currency else "",
+                "billing_period": _parse_period(row["billing_period"], path, line, "billing_period")
+                                  if has_period else intern(usage_date[:7]),
+                "model": "",
+                "input_tokens": None,
+                "output_tokens": None,
+                "session_id": "",
+                "cost_additive": True,
+            }))
+        stats["skipped_product_codes"] = {
+            k: {"rows": v["rows"], "cost_usd": round(v["cost_usd"], 2)}
+            for k, v in sorted(skipped.items())}
+        return records, stats
 
 
 def read_claude_code_csv(path, billing="bedrock"):
@@ -331,31 +332,31 @@ def read_claude_code_csv(path, billing="bedrock"):
         raise InputError("unknown Claude Code billing mode: %r" % (billing,))
     records = []
     stats = {"rows_read": 0}
-    rows = read_csv_rows(path)
-    _, _, fieldnames = next(rows)
-    _check_columns(path, fieldnames, CLAUDE_CODE_REQUIRED)
-    for line, row, _ in rows:
-        stats["rows_read"] += 1
-        tin = _parse_int(row["input_tokens"], path, line, "input_tokens")
-        tout = _parse_int(row["output_tokens"], path, line, "output_tokens")
-        usage_date = _parse_date(row["date"], path, line, "date")
-        records.append(Record(**{
-            "date": usage_date,
-            "billing_period": intern(usage_date[:7]),
-            "provider": "aws" if billing == "bedrock" else "anthropic",
-            "service": "Claude Code",
-            "source": "claude_code",
-            "usage_type": "",
-            "line_item_type": "",
-            "is_usage": True,
-            "principal_id": intern((row["user_id"] or "").strip()),
-            "usage_amount": float(tin + tout),
-            "cost_usd": _parse_float(row["cost_usd"], path, line, "cost_usd", required=True),
-            "currency": "USD",
-            "model": intern((row["model"] or "").strip()),
-            "input_tokens": tin,
-            "output_tokens": tout,
-            "session_id": (row.get("session_id") or "").strip(),
-            "cost_additive": billing == "anthropic",
-        }))
-    return records, stats
+    with closing(read_csv_rows(path)) as rows:
+        _, _, fieldnames = next(rows)
+        _check_columns(path, fieldnames, CLAUDE_CODE_REQUIRED)
+        for line, row, _ in rows:
+            stats["rows_read"] += 1
+            tin = _parse_int(row["input_tokens"], path, line, "input_tokens")
+            tout = _parse_int(row["output_tokens"], path, line, "output_tokens")
+            usage_date = _parse_date(row["date"], path, line, "date")
+            records.append(Record(**{
+                "date": usage_date,
+                "billing_period": intern(usage_date[:7]),
+                "provider": "aws" if billing == "bedrock" else "anthropic",
+                "service": "Claude Code",
+                "source": "claude_code",
+                "usage_type": "",
+                "line_item_type": "",
+                "is_usage": True,
+                "principal_id": intern((row["user_id"] or "").strip()),
+                "usage_amount": float(tin + tout),
+                "cost_usd": _parse_float(row["cost_usd"], path, line, "cost_usd", required=True),
+                "currency": "USD",
+                "model": intern((row["model"] or "").strip()),
+                "input_tokens": tin,
+                "output_tokens": tout,
+                "session_id": (row.get("session_id") or "").strip(),
+                "cost_additive": billing == "anthropic",
+            }))
+        return records, stats
